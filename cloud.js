@@ -1,8 +1,10 @@
 /* ============================================================
    طبقة الاتصال بـSupabase (مشروع تطبيق العربيات لوحده)
    - مفيش مفاتيح هنا: كلها في config.js
+   - المكتبة نفسها محلية (supabase.js) مش من CDN
+   - كل طلب عليه timeout، وكل خطأ بيطلع برسالة واضحة
    - لو مفيش إعدادات أو مفيش جلسة أو الجداول لسه مش موجودة:
-     التطبيق يفضل شغال على بيانات الموبايل، من غير أي شاشة بيضا ولا خطأ.
+     التطبيق يفضل شغال على بيانات الموبايل، من غير شاشة بيضا ولا تعليق
    ============================================================ */
 (function(){
 'use strict';
@@ -12,30 +14,57 @@ let sb = null, user = null, mode = 'local', reason = hasCfg ? 'not-started' : 'n
 const listeners = [];
 let pushed = {}, pushTimer = null, subbed = false;
 
+const T_LIB = 8000;        /* تحميل المكتبة */
+const T_AUTH = 15000;      /* تسجيل الدخول */
+const T_DATA = 20000;      /* قراءة/كتابة البيانات */
+
 const hm = ts => { if(!ts) return null; const d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 const iso = (date, t) => (date && t) ? (date + 'T' + t + ':00') : null;
 const arr = v => Array.isArray(v) ? v : [];
 
-/* مكتبة الاتصال بتتحمّل بعد ما الشاشة تظهر — عشان مفيش شاشة بيضا لو النت بطيء */
+/* ---------- timeout + safe client ---------- */
+function withTimeout(p, ms, label){
+  return new Promise((res, rej) => {
+    let done = false;
+    const t = setTimeout(() => { if(!done){ done = true; rej(new Error('timeout:' + label)); } }, ms);
+    Promise.resolve(p).then(
+      v => { if(!done){ done = true; clearTimeout(t); res(v); } },
+      e => { if(!done){ done = true; clearTimeout(t); rej(e); } }
+    );
+  });
+}
+function libReady(){ return !!(window.supabase && window.supabase.createClient); }
+
 function loadLib(timeout){
-  timeout = timeout || 5000;
+  timeout = timeout || T_LIB;
+  if(libReady()) return Promise.resolve(true);
+  /* supabase.js محلي في index.html. ده احتياطي لو الملف مش موجود */
   return new Promise(res => {
-    if(window.supabase && window.supabase.createClient) return res(true);
+    let done = false;
+    const fin = v => { if(!done){ done = true; res(v); } };
     const sc = document.createElement('script');
     sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
     sc.async = true;
-    let done = false;
-    const fin = v => { if(!done){ done = true; res(v); } };
-    sc.onload = () => fin(!!(window.supabase && window.supabase.createClient));
+    sc.onload = () => fin(libReady());
     sc.onerror = () => fin(false);
-    setTimeout(() => fin(!!(window.supabase && window.supabase.createClient)), timeout);
+    setTimeout(() => fin(libReady()), timeout);
     document.head.appendChild(sc);
   });
 }
 
+function client(){
+  if(sb) return sb;
+  if(!libReady()) return null;
+  try{
+    sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
+      {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false}});
+  }catch(e){ sb = null; }
+  return sb;
+}
 
-function info(){ return {mode, reason, hasCfg, user: user ? {email:user.email, id:user.id} : null}; }
+function info(){ return {mode, reason, hasCfg, lib: libReady(), user: user ? {email:user.email, id:user.id} : null}; }
 
+/* ---------- reads ---------- */
 async function sel(table, order){
   const q = sb.from(table).select('*');
   const r = order ? await q.order(order, {ascending:false}) : await q;
@@ -108,9 +137,9 @@ async function push(S){
     const up = rows.filter(r => pushed[t + ':' + r.id] !== now[r.id]);
     const gone = Object.keys(pushed).filter(k => k.indexOf(t + ':') === 0 && !now[k.slice(t.length+1)]);
     try{
-      if(up.length){ const r = await sb.from(t).upsert(up); if(r.error) return; up.forEach(r0 => { pushed[t + ':' + r0.id] = now[r0.id]; }); }
-      for(const k of gone){ const id = k.slice(t.length+1); await sb.from(t).delete().eq('id', id); delete pushed[k]; }
-    }catch(e){ /* الشباك بيقطع — المحلي بيفضل صح */ }
+      if(up.length){ const r = await withTimeout(sb.from(t).upsert(up), T_DATA, 'push'); if(r.error) return; up.forEach(r0 => { pushed[t + ':' + r0.id] = now[r0.id]; }); }
+      for(const k of gone){ const id = k.slice(t.length+1); await withTimeout(sb.from(t).delete().eq('id', id), T_DATA, 'push'); delete pushed[k]; }
+    }catch(e){ /* الشبكة بتقطع — المحلي بيفضل صح */ }
   }
 }
 
@@ -122,22 +151,51 @@ function queuePush(S){
 
 /* ---------- auth ---------- */
 async function signIn(email, password){
-  if(!sb){
-    if(!hasCfg) return {ok:false, msg:'مفيش إعدادات السيرفر'};
-    if(!(await loadLib())) return {ok:false, msg:'مكتبة الاتصال مش محمّلة'};
-    sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false}});
+  if(!hasCfg) return {ok:false, code:'no-config', msg:'مفيش إعدادات السيرفر (config.js)'};
+  try{
+    if(!libReady()){
+      const ok = await loadLib(T_LIB);
+      if(!ok) return {ok:false, code:'no-lib', msg:'مكتبة الاتصال مش محمّلة — اتأكد من النت وجرّب تاني'};
+    }
+    const c = client();
+    if(!c) return {ok:false, code:'no-lib', msg:'مكتبة الاتصال مش محمّلة — جرّب تعمل تحديث للصفحة'};
+
+    let r;
+    try{
+      r = await withTimeout(c.auth.signInWithPassword({email:email, password:password}), T_AUTH, 'signin');
+    }catch(e){
+      const m = String((e && e.message) || e);
+      if(m.indexOf('timeout:') === 0) return {ok:false, code:'timeout', msg:'السيرفر مش رادّ — استنيت ١٥ ثانية. جرّب تاني'};
+      return {ok:false, code:'network', msg:'مش قادر أوصل للسيرفر: ' + m};
+    }
+
+    if(r && r.error){
+      const st = Number(r.error.status || 0);
+      const em = String(r.error.message || '');
+      if(st === 400 || /invalid|credential|Invalid login/i.test(em)) return {ok:false, code:'bad-credentials', msg:'الإيميل أو الباسورد مش مظبوط'};
+      if(st === 0 || /fetch|network|Failed to fetch|Load failed/i.test(em)) return {ok:false, code:'network', msg:'مش قادر أوصل للسيرفر: ' + (em || 'الشبكة')};
+      return {ok:false, code:'auth', msg:'السيرفر رفض الدخول (' + (st || '؟') + '): ' + (em || 'سبب غير معروف')};
+    }
+
+    user = r && r.data && r.data.user;
+    let p;
+    try{
+      p = await withTimeout(pull(), T_DATA, 'pull');
+    }catch(e){
+      mode = 'local'; reason = 'read-timeout';
+      return {ok:false, code:'read-timeout', msg:'دخلت، بس قراءة البيانات خدت وقت طويل — جرّب تاني'};
+    }
+    if(p.error === 'not-member'){ mode='local'; reason='not-member'; return {ok:false, code:'not-member', msg:'الحساب ده مش مضاف في أعضاء التطبيق'}; }
+    if(p.error){ mode='local'; reason=p.error; return {ok:false, code:'read-' + p.error, msg:'دخلت، بس الجداول مش جاهزة (' + p.error + ')'}; }
+    mode='cloud'; reason='';
+    return {ok:true, data:p.data};
+  }catch(e){
+    return {ok:false, code:'exception', msg:'خطأ غير متوقع: ' + ((e && e.message) || e)};
   }
-  const r = await sb.auth.signInWithPassword({email, password});
-  if(r.error) return {ok:false, msg:'الإيميل أو الباسورد مش مظبوط'};
-  user = r.data.user;
-  const p = await pull();
-  if(p.error === 'not-member'){ mode='local'; reason='not-member'; return {ok:false, msg:'الحساب ده مش مضاف في أعضاء التطبيق'}; }
-  if(p.error){ mode='local'; reason=p.error; return {ok:false, msg:'دخلت، بس الجداول لسه مش جاهزة'}; }
-  mode='cloud'; reason='';
-  return {ok:true, data:p.data};
 }
+
 async function signOut(){
-  try{ if(sb) await sb.auth.signOut(); }catch(e){}
+  try{ if(sb) await withTimeout(sb.auth.signOut(), T_AUTH, 'signout'); }catch(e){}
   user = null; mode='local'; reason='no-session'; pushed = {};
 }
 
@@ -146,34 +204,46 @@ function subscribe(cb){
   if(mode !== 'cloud' || !sb || subbed) return;
   subbed = true;
   let t = null;
-  sb.channel('fleet-sync')
-    .on('postgres_changes', {event:'*', schema:'public', table:'fleet_trips'}, () => {
-      clearTimeout(t); t = setTimeout(async () => { const p = await pull(); if(p.data) cb(mapAll(p.data)); }, 700);
-    })
-    .on('postgres_changes', {event:'*', schema:'public', table:'fleet_cars'}, () => {
-      clearTimeout(t); t = setTimeout(async () => { const p = await pull(); if(p.data) cb(mapAll(p.data)); }, 700);
-    })
-    .subscribe();
+  try{
+    sb.channel('fleet-sync')
+      .on('postgres_changes', {event:'*', schema:'public', table:'fleet_trips'}, () => {
+        clearTimeout(t); t = setTimeout(async () => { const p = await pull(); if(p.data) cb(mapAll(p.data)); }, 700);
+      })
+      .on('postgres_changes', {event:'*', schema:'public', table:'fleet_cars'}, () => {
+        clearTimeout(t); t = setTimeout(async () => { const p = await pull(); if(p.data) cb(mapAll(p.data)); }, 700);
+      })
+      .subscribe();
+  }catch(e){ subbed = false; }
 }
 
 window.FleetCloud = {
   init: async function(){
     if(!hasCfg){ mode='local'; reason='no-config'; return info(); }
-    if(!(await loadLib())){ mode='local'; reason='no-lib'; return info(); }
+    if(!libReady()){
+      const ok = await loadLib(T_LIB);
+      if(!ok){ mode='local'; reason='no-lib'; return info(); }
+    }
+    const c = client();
+    if(!c){ mode='local'; reason='no-lib'; return info(); }
     try{
-      sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false}});
-      const { data } = await sb.auth.getSession();
-      user = (data && data.session && data.session.user) || null;
+      let sess = null;
+      try{
+        const g = await withTimeout(c.auth.getSession(), T_AUTH, 'session');
+        sess = g && g.data && g.data.session;
+      }catch(e){ mode='local'; reason='session-timeout'; return info(); }
+      user = (sess && sess.user) || null;
       if(!user){ mode='local'; reason='no-session'; return info(); }
-      const p = await pull();
+      let p;
+      try{ p = await withTimeout(pull(), T_DATA, 'pull'); }
+      catch(e){ mode='local'; reason='read-timeout'; return info(); }
       if(p.error){ mode='local'; reason=p.error; return info(); }
       mode = 'cloud'; reason = '';
       const mapped = mapAll(p.data);
-      subscribe(data2 => { window.FleetCloud.onRemote && window.FleetCloud.onRemote(data2); });
+      subscribe(() => { window.FleetCloud.onRemote && window.FleetCloud.onRemote(mapped); });
       return Object.assign(info(), {data: mapped});
     }catch(e){ mode='local'; reason='connect-failed'; return info(); }
   },
-  info, pull, signIn, signOut, queuePush, mapAll, isUuid,
+  info, pull, signIn, signOut, queuePush, mapAll, isUuid, libReady,
   onRemote: null
 };
 })();

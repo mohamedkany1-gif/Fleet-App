@@ -921,15 +921,28 @@ const A = {
   about(){ about(); },
   cloudSheet(){ cloudSheet(); },
   async cloudIn(){
-    const email = ($('#c_email').value || '').trim(), pass = $('#c_pass').value || '';
-    if(!email || !pass) return toast('اكتب الإيميل والباسورد');
-    toast('بيدخل...');
-    const r = await FleetCloud.signIn(email, pass);
-    if(!r.ok) return toast(r.msg || 'مش قادر أدخل');
-    CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = email; CLOUD_MSG = 'متصل بالسيرفر';
-    S = Object.assign({}, S, FleetCloud.mapAll(r.data));
-    if(!S.settings) S.settings = load().settings;
-    closeSheet(); render(); toast('متصل — البيانات بقت من السيرفر');
+    const em = $('#c_email'), pw = $('#c_pass'), btn = $('#c_go'), box = $('#c_err');
+    const email = em ? (em.value || '').trim() : '', pass = pw ? (pw.value || '') : '';
+    const say = m => {
+      if(box){ box.style.display = 'block'; box.textContent = m; }
+      toast(m);
+    };
+    if(!email || !pass) return say('اكتب الإيميل والباسورد');
+    if(box){ box.style.display = 'none'; box.textContent = ''; }
+    if(btn){ btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = 'بيدخل...'; }
+    try{
+      if(!window.FleetCloud) return say('طبقة الاتصال مش محمّلة — اعمل تحديث للصفحة');
+      const r = await FleetCloud.signIn(email, pass);
+      if(!r || !r.ok) return say((r && r.msg) || 'مش قادر أدخل');
+      CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = email; CLOUD_MSG = 'متصل بالسيرفر';
+      S = Object.assign({}, S, FleetCloud.mapAll(r.data));
+      if(!S.settings) S.settings = load().settings;
+      closeSheet(); render(); toast('متصل — البيانات بقت من السيرفر');
+    }catch(e){
+      say('خطأ غير متوقع: ' + ((e && e.message) || e));
+    }finally{
+      if(btn && btn.parentNode){ btn.disabled = false; btn.style.opacity = ''; btn.innerHTML = I.check + ' تسجيل الدخول'; }
+    }
   },
   async cloudOut(){
     await FleetCloud.signOut();
@@ -1011,7 +1024,8 @@ function cloudSheet(){
     ${on ? `<button class="btn ghost" onclick="A.cloudOut()">تسجيل خروج من السيرفر</button>`
       : `<div class="field"><label>الإيميل</label><input id="c_email" type="email" inputmode="email" placeholder="name@example.com" style="direction:ltr;text-align:left"></div>
          <div class="field"><label>الباسورد</label><input id="c_pass" type="password" style="direction:ltr;text-align:left"></div>
-         <button class="btn primary" onclick="A.cloudIn()">${I.check} تسجيل الدخول</button>
+         <button class="btn primary" id="c_go" onclick="A.cloudIn()">${I.check} تسجيل الدخول</button>
+         <div id="c_err" style="display:none;margin-top:10px;font-size:12.5px;font-weight:800;line-height:1.7;color:#C0392B;background:#FDECEA;border-radius:12px;padding:10px 12px"></div>
          <div class="hint" style="font-size:11.5px;color:var(--muted2);font-weight:600;margin-top:10px">${esc(CLOUD_MSG)} — لحد ما تدخل، التطبيق شغال على بيانات الموبايل.</div>`}`);
 }
 
