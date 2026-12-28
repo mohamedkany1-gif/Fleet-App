@@ -1,0 +1,1024 @@
+/* عربيات الشغل — v1 */
+(function(){
+'use strict';
+
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2,'0');
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = p => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ((p||'x') + Math.random().toString(36).slice(2,10));
+const dkey = d => { d = d||new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); };
+const shift = n => { const d = new Date(); d.setDate(d.getDate()+n); return dkey(d); };
+const ARD = ['الأحد','الاتنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const ARM = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const arDate = d => { d = d||new Date(); return ARD[d.getDay()]+' '+d.getDate()+' '+ARM[d.getMonth()]; };
+const t12 = t => { if(!t) return '—'; const a = String(t).split(':'); let h = Number(a[0]), m = Number(a[1]||0); const ap = h < 12 ? 'ص' : 'م'; let hh = h % 12; if(hh === 0) hh = 12; return hh+':'+pad(m)+' '+ap; };
+const nowT = () => { const d = new Date(); return pad(d.getHours())+':'+pad(d.getMinutes()); };
+const mins = t => { const a = String(t||'0:0').split(':'); return Number(a[0])*60 + Number(a[1]||0); };
+const half = h => Math.round(h*2)/2;
+const initial = n => (String(n||'؟').trim().charAt(0) || '؟');
+
+/* ================= icons ================= */
+const I = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>',
+  trips:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="5" width="18" height="5" rx="2"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7" cy="7.5" r=".9" fill="currentColor"/><circle cx="7" cy="16.5" r=".9" fill="currentColor"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+  car:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.5v-3.2c0-.5.1-.9.4-1.3l1.5-2.4A2 2 0 0 1 7.6 8.6h8.8a2 2 0 0 1 1.7 1l1.5 2.4c.3.4.4.8.4 1.3v3.2"/><path d="M3.5 16.5h17"/><circle cx="7.4" cy="17.6" r="1.6"/><circle cx="16.6" cy="17.6" r="1.6"/><path d="M6 12.6h12"/></svg>',
+  user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.4 3.7-5.2 7.2-5.2s6.3 1.8 7.2 5.2"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 10a5.5 5.5 0 1 1 11 0c0 3.3 1 4.6 1.8 5.4H4.7C5.5 14.6 6.5 13.3 6.5 10z"/><path d="M10 18.5a2.2 2.2 0 0 0 4 0"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/></svg>',
+  phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 3.8h3l1.4 3.6-2 1.4a11 11 0 0 0 5.6 5.6l1.4-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.4 16.4 0 0 1 4.2 6a2 2 0 0 1 2-2.2z"/></svg>',
+  pencil:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 4.2-1 10-10a2.2 2.2 0 0 0-3.1-3.1l-10 10z"/></svg>',
+  chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.8"/></svg>',
+  cube:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="m4 8 8 4.4L20 8"/><path d="M12 12.4v8"/></svg>',
+  wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.5 9.5a12 12 0 0 1 15 0"/><path d="M7.5 12.8a8 8 0 0 1 9 0"/><path d="M10.3 16a4 4 0 0 1 3.4 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/></svg>',
+  out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H15"/><path d="M18 12H9.5"/><path d="m15.5 8.5 3.5 3.5-3.5 3.5"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 3.5h7L18 8v12.5H6.5z"/><path d="M13.5 3.5V8H18"/></svg>',
+  dots:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  filter:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 8h16M7 12h10M10 16h4"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.8 7l.9 12.2h8.6L17.2 7"/></svg>',
+  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20V9M10 20V4M16 20v-7M22 20H2"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>'
+};
+
+/* ================= store ================= */
+const KEY = 'fleet.v1';
+let S = null;
+
+function seed(){
+  const drivers = [
+    {id:'d1', name:'محمود سيد',   phone:'0100 123 4567'},
+    {id:'d2', name:'أحمد فتحي',   phone:'0100 123 4568'},
+    {id:'d3', name:'سيد إبراهيم', phone:'0100 123 4569'},
+    {id:'d4', name:'مصطفى حسن',   phone:'0100 123 4570'},
+    {id:'d5', name:'كريم عبد الله',phone:'0100 123 4571'},
+    {id:'d6', name:'رمضان علي',   phone:'0100 123 4572'}
+  ];
+  const sites = [
+    {id:'s1', name:'نسر 1'}, {id:'s2', name:'نسر 2'}, {id:'s3', name:'نسر 3'},
+    {id:'s4', name:'صقر'},  {id:'s5', name:'كينيا'}
+  ];
+  const cars = [
+    {id:'c1', name:'تويوتا هايس',     model:'2022', plate:'أ ب ج 4821', status:'شغالة',   driverId:'d1', site:'نسر 2',  last:'9:12 ص'},
+    {id:'c2', name:'هيونداي H1',      model:'2021', plate:'رن ب 7314', status:'شغالة',   driverId:'d2', site:'كينيا',  last:'9:05 ص'},
+    {id:'c3', name:'ميتسوبيشي L300',  model:'2020', plate:'س ط ع 2290', status:'في الجراج', driverId:'d3', site:'الجراج', last:'8:20 ص'},
+    {id:'c4', name:'تويوتا كوستر',    model:'2019', plate:'ن ص ر 1058', status:'صيانة',   driverId:'d4', site:'الورشة', last:'امبارح'},
+    {id:'c5', name:'تويوتا هايس',     model:'2022', plate:'ط ق ل 5567', status:'شغالة',   driverId:'d5', site:'صقر',    last:'8:15 ص'},
+    {id:'c6', name:'تويوتا هايس',     model:'2023', plate:'ب و م 9021', status:'شغالة',   driverId:'d6', site:'نسر 3',  last:'7:30 ص'}
+  ];
+  const T = (id, carId, driverId, siteId, date, start, end, status, km, equip, notes) =>
+    ({id, carId, driverId, siteId, date, start, end, status, km:km||0, equip:equip||[], notes:notes||'', docRef:null});
+  const trips = [
+    T('t1','c6','d6','s3', dkey(), '07:30','09:00','خلص',     31, [{n:'صمام بوابة',q:2}]),
+    T('t2','c5','d5','s4', dkey(), '08:15','09:30','خلص',     18, [{n:'طلمبة حقن',q:1}]),
+    T('t3','c1','d1','s2', dkey(), '08:40', null,  'في الطريق',24, [{n:'صمام بوابة',q:1},{n:'طلمبة حقن',q:1}], 'تحميل المعدات من المخزن قبل الانطلاق'),
+    T('t4','c2','d2','s5', dkey(), '09:05', null,  'في الموقع',12, [{n:'صمام بوابة',q:2}]),
+    T('t5','c1','d1','s1', dkey(), '07:00','07:50','خلص',      9, []),
+    T('t6','c6','d6','s2', dkey(), '10:20', null,  'في الطريق',14, [{n:'فلتر وقود',q:4}]),
+    T('t7','c1','d1','s3', shift(-1),'08:10','10:00','خلص',   27, []),
+    T('t8','c2','d2','s4', shift(-1),'09:20','11:15','خلص',   22, []),
+    T('t9','c5','d5','s5', shift(-1),'07:45','09:10','خلص',   16, []),
+    T('t10','c6','d6','s1',shift(-1),'11:00','12:30','خلص',   13, []),
+    T('t11','c3','d3','s2',shift(-1),'13:00','14:20','خلص',   19, []),
+    T('t12','c1','d1','s2', shift(-2),'08:00','09:40','خلص',  25, []),
+    T('t13','c5','d5','s3', shift(-2),'09:30','11:00','خلص',  20, []),
+    T('t14','c2','d2','s1', shift(-3),'07:20','09:00','خلص',  18, []),
+    T('t15','c6','d6','s4', shift(-3),'10:00','12:10','خلص',  33, []),
+    T('t16','c1','d1','s5', shift(-4),'08:30','10:20','خلص',  28, []),
+    T('t17','c3','d3','s1', shift(-5),'07:50','09:15','خلص',  15, []),
+    T('t18','c5','d5','s2', shift(-6),'09:00','10:30','خلص',  21, [])
+  ];
+  const O = (driverId, date, exit, manual, note) => ({id:uid('o'), driverId, date, exit, manual: manual==null?null:manual, note:note||''});
+  const overtime = [
+    O('d1', dkey(),     '00:30'), O('d2', dkey(),     '00:45'), O('d6', dkey(), '23:20'),
+    O('d1', shift(-1),  '23:00'), O('d2', shift(-1),  '00:00'), O('d3', shift(-1), '22:30'),
+    O('d5', shift(-1),  '01:00'), O('d6', shift(-1),  '23:45'),
+    O('d1', shift(-2),  '23:30'), O('d3', shift(-2),  '00:20'), O('d5', shift(-2), '22:15'),
+    O('d2', shift(-3),  '23:10'), O('d4', shift(-3),  '00:40'),
+    O('d6', shift(-4),  '23:50'), O('d1', shift(-5),  '00:10')
+  ];
+  return {cars, drivers, sites, trips, overtime,
+    settings:{otStart:'21:00', org:'', version:'1.0', me:{name:'محمد كني', role:'مدير الحركة', phone:'0100 000 0000'}}};
+}
+function load(){
+  try { const raw = localStorage.getItem(KEY); if(raw){ const o = JSON.parse(raw); if(o && o.cars) return o; } } catch(e){}
+  const s = seed();
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){}
+  return s;
+}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast('مش قادر أحفظ على الموبايل'); }
+  try { if(window.FleetCloud) FleetCloud.queuePush(S); } catch(e){}
+}
+const car = id => S.cars.find(c => c.id === id) || {name:'—', plate:'', status:''};
+const drv = id => S.drivers.find(d => d.id === id) || {name:'—', phone:''};
+const site = id => S.sites.find(s => s.id === id) || {name:'—'};
+const siteNameOf = t => (t && (t.siteName || (S.sites.find(s => s.id === t.siteId)||{}).name)) || '—';
+const tripsOn = d => S.trips.filter(t => t.date === d);
+const otOn = d => S.overtime.filter(o => o.date === d);
+function otHours(o){
+  if(o.manual != null) return Number(o.manual);
+  const st = mins(S.settings.otStart);
+  let e = mins(o.exit);
+  if(e <= st) e += 24*60;
+  return half(Math.max(0, e - st) / 60);
+}
+const tripMin = t => {
+  if(t.end) return Math.max(0, mins(t.end) - mins(t.start));
+  if(t.date === dkey()){ const n = mins(nowT()); return Math.max(0, n - mins(t.start)); }
+  return 0;
+};
+const statusCls = s => s === 'شغالة' ? 'go' : s === 'في الجراج' ? 'garage' : s === 'صيانة' ? 'maint' : s === 'خلص' ? 'done' : 'go';
+
+/* ================= toast / sheet ================= */
+let toastT = null;
+function toast(msg){
+  const el = $('#toast'); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2600);
+}
+function sheet(html){
+  $('#sheet').innerHTML = html;
+  $('#sheet-wrap').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet(){ $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; document.body.style.overflow = ''; }
+
+/* ================= dock / router ================= */
+const DOCK = [
+  {k:'home', h:'#/home',  t:'الرئيسية', i:'home'},
+  {k:'trips',h:'#/trips', t:'المشاوير', i:'trips'},
+  {k:'track',h:'#/track', t:'التتبع',   i:'pin'},
+  {k:'cars', h:'#/cars',  t:'العربيات', i:'car'},
+  {k:'me',   h:'#/me',    t:'حسابي',    i:'user'}
+];
+function renderDock(active){
+  $('#dock').innerHTML = '<div class="dock">' + DOCK.map(d =>
+    `<a href="${d.h}" class="${d.k===active?'on':''}">${I[d.i]}<span>${d.t}</span></a>`).join('') + '</div>';
+}
+const V = {carFilter:'الكل', q:'', tripFilter:'today', otFilter:'today', carTab:'trips', track:'c1'};
+
+function parseHash(){
+  const h = (location.hash || '#/home').replace(/^#\/?/, '');
+  const p = h.split('/').filter(Boolean);
+  if(!p.length) return {name:'home'};
+  if(p[0] === 'car') return {name:'car', id:p[1]};
+  return {name:p[0]};
+}
+function render(){
+  const r = parseHash();
+  let html = '', tab = 'home';
+  if(r.name === 'home'){ html = scrHome(); tab = 'home'; }
+  else if(r.name === 'trips'){ html = scrTrips(); tab = 'trips'; }
+  else if(r.name === 'cars'){ html = scrCars(); tab = 'cars'; }
+  else if(r.name === 'car'){ html = scrCarDetail(r.id); tab = 'cars'; }
+  else if(r.name === 'new'){ html = scrNewTrip(r.id); tab = 'trips'; }
+  else if(r.name === 'track'){ html = scrTrack(); tab = 'track'; }
+  else if(r.name === 'overtime'){ html = scrOvertime(); tab = 'home'; }
+  else if(r.name === 'me'){ html = scrMe(); tab = 'me'; }
+  else if(r.name === 'reports'){ html = scrReports(); tab = 'home'; }
+  else { html = scrHome(); tab = 'home'; }
+  const app = $('#app');
+  app.innerHTML = html;
+  document.body.classList.toggle('has-savebar', r.name === 'new');
+  app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade');
+  renderDock(tab);
+  window.scrollTo(0, 0);
+}
+
+/* ================= shared bits ================= */
+function statusChip(s){ return `<span class="st ${statusCls(s)}">${esc(s)}</span>`; }
+function tripCardHome(t){
+  const c = car(t.carId), d = drv(t.driverId);
+  return `<div class="card tap" onclick="A.go('#/trips')">
+    <div class="trip-top">
+      <div class="trip-main"><div class="trip-title">${esc(siteNameOf(t))}</div><div class="trip-sub">${esc(c.name)} · ${esc(c.plate)}</div></div>
+      <div class="trip-side"><span class="st ${statusCls(t.status)}">${esc(t.status)}</span><div class="trip-time">${t12(t.start)}</div></div>
+      <div class="trip-ico">${I.car}</div>
+    </div>
+    <div class="trip-foot">
+      <span class="who"><i class="av">${esc(initial(d.name))}</i>${esc(d.name)}</span>
+      <span class="from">${I.chev} من الجراج</span>
+    </div>
+  </div>`;
+}
+function tripCardTL(t){
+  const c = car(t.carId), d = drv(t.driverId), s = siteNameOf(t);
+  return `<div class="tl-row">
+    <div class="tl-dot ${t.status==='خلص'?'done':'live'}"></div>
+    <div class="card tap" onclick="A.tripSheet('${t.id}')">
+      <div class="t2-top">
+        <div class="t2-title-row"><span class="st ${statusCls(t.status)}">${esc(t.status)}</span><b>${esc(s)}</b></div>
+        <span class="t2-time">${t12(t.start)}</span>
+      </div>
+      <div class="t2-sub">الجراج ← ${esc(s)}</div>
+      <div class="t2-drv">${esc(d.name)} · ${esc(c.name)} ${esc(c.plate)}</div>
+    </div>
+  </div>`;
+}
+
+/* ================= home ================= */
+function scrHome(){
+  const today = dkey();
+  const tt = tripsOn(today);
+  const active = tt.filter(t => t.status !== 'خلص').sort((a,b) => mins(a.start)-mins(b.start));
+  const onRoad = S.cars.filter(c => c.status === 'شغالة').length;
+  const total = S.cars.length;
+  const garage = S.cars.filter(c => c.status === 'في الجراج').length;
+  const otT = otOn(today), otY = otOn(shift(-1));
+  const otH = otT.reduce((a,o) => a + otHours(o), 0);
+  const last = tt.length ? tt.map(t => t.start).sort().slice(-1)[0] : null;
+  const pct = total ? Math.round(onRoad/total*100) : 0;
+  return `
+  <div class="hdr">
+    <div><h1>أهلاً كني</h1><div class="sub">${arDate()} · ${t12(nowT())}</div></div>
+    <div class="hdr-actions">
+      <div class="avatar">ك<span class="dot"></span></div>
+      <button class="icon-btn" onclick="A.notify()">${I.bell}</button>
+    </div>
+  </div>
+  <div class="hero">
+    <div class="hero-top"><span class="hero-chip">${I.pin} مباشر</span><span class="hero-lbl">عربيات على الطريق دلوقتي</span></div>
+    <div class="hero-num"><b>${onRoad}</b><span class="sl">/</span><span style="font-size:19px;font-weight:700;color:#DCE7F2">${total}</span><em>عربيات</em></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="hero-foot"><span>${active.length} مشاوير شغالة · ${garage} في الجراج</span><span>آخر تحديث ${last?t12(last):'—'}</span></div>
+  </div>
+  <div class="stats">
+    <div class="stat tap" onclick="A.go('#/reports')"><div class="lbl">مشاوير النهاردة</div><div class="val">${tt.length}<small>مشوار</small></div></div>
+    <div class="stat amber tap" onclick="A.go('#/overtime')"><div class="lbl">سهر النهاردة</div><div class="val">${otT.length}<small>موظفين · ${otH} ساعة</small></div></div>
+  </div>
+  <div class="sec"><h2>مشاوير شغالة</h2><a class="more" href="#/trips">الكل</a></div>
+  ${active.length ? active.map(tripCardHome).join('') : `<div class="card"><div class="empty">مفيش مشاوير شغالة دلوقتي</div></div>`}
+  <div class="sec" style="margin-top:6px"><h2>السهر والوقت الإضافي</h2><span class="hint">تعديل</span></div>
+  <div class="card tap" onclick="A.go('#/overtime')">
+    <div class="ot-row">
+      <div class="av" style="background:var(--amber-soft);color:var(--amber)">${I.clock}</div>
+      <div class="ot-main"><div class="ot-nm">السهر والوقت الإضافي</div><div class="ot-sub">${otY.length} سهادة امبارح · ${otT.length} النهاردة</div></div>
+      <span class="ot-val">${otH} ساعة</span>
+    </div>
+  </div>`;
+}
+
+/* ================= trips ================= */
+function scrTrips(){
+  const today = dkey();
+  const f = V.tripFilter;
+  let list = S.trips.slice();
+  if(f === 'today') list = list.filter(t => t.date === today);
+  else if(f === 'yesterday') list = list.filter(t => t.date === shift(-1));
+  else if(f === 'week') list = list.filter(t => t.date >= shift(-6));
+  list.sort((a,b) => (a.date === b.date ? mins(b.start)-mins(a.start) : (a.date < b.date ? 1 : -1)));
+  const todayTrips = tripsOn(today);
+  const km = todayTrips.reduce((a,t) => a + (Number(t.km)||0), 0);
+  const otH = otOn(today).reduce((a,o) => a + otHours(o), 0);
+  const eq = {};
+  todayTrips.forEach(t => (t.equip||[]).forEach(e => { eq[e.n] = (eq[e.n]||0) + Number(e.q||0); }));
+  const eqN = Object.values(eq).reduce((a,b) => a+b, 0);
+  const chips = [['today','النهاردة'],['yesterday','امبارح'],['week','الأسبوع'],['all','كل المشاوير']];
+  return `
+  <div class="hdr">
+    <div><h1>المشاوير</h1><div class="sub">${todayTrips.length} مشوار النهاردة · ${todayTrips.filter(t=>t.status!=='خلص').length} شغالة</div></div>
+    <div class="hdr-actions"><button class="icon-btn" onclick="A.go('#/new')">${I.plus}</button></div>
+  </div>
+  <div class="chips">${chips.map(c => `<button class="chip ${f===c[0]?'on':''}" onclick="A.tripFilter('${c[0]}')">${c[1]}</button>`).join('')}</div>
+  ${list.length ? `<div class="tl">${list.map(tripCardTL).join('')}</div>` : `<div class="card"><div class="empty">مفيش مشاوير في الفترة دي</div></div>`}
+  ${eqN ? `<div class="card tap" onclick="A.equipSheet()">
+    <div class="ot-row">
+      <div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.cube}</div>
+      <div class="ot-main"><div class="ot-nm">معدات خارجة النهاردة</div><div class="ot-sub">${eqN} قطعة على ${todayTrips.filter(t=>(t.equip||[]).length).length} مشاوير</div></div>
+      <span class="pill">تفاصيل</span>
+    </div>
+  </div>` : ''}
+  <div class="stats" style="margin-top:2px">
+    <div class="stat"><div class="lbl">مسافة النهاردة</div><div class="val">${km}<small>كم</small></div></div>
+    <div class="stat amber"><div class="lbl">وقت إضافي</div><div class="val">${otH}<small>ساعة</small></div></div>
+  </div>`;
+}
+
+/* ================= cars ================= */
+function scrCars(){
+  const chips = ['الكل','شغالة','في الجراج','صيانة'];
+  const q = V.q.trim();
+  let list = S.cars.slice();
+  if(V.carFilter !== 'الكل') list = list.filter(c => c.status === V.carFilter);
+  if(q) list = list.filter(c => (c.name + ' ' + c.plate + ' ' + drv(c.driverId).name).indexOf(q) >= 0);
+  const onRoad = S.cars.filter(c => c.status === 'شغالة').length;
+  return `
+  <div class="hdr">
+    <div><h1>العربيات</h1><div class="sub">${S.cars.length} عربيات · ${onRoad} على الطريق</div></div>
+    <div class="hdr-actions"><button class="icon-btn" onclick="A.carForm()">${I.plus}</button></div>
+  </div>
+  <div class="search">${I.search}<input id="q" value="${esc(q)}" placeholder="دوّر باسم العربية أو السواق أو اللوحة" oninput="A.search(this.value)"></div>
+  <div class="chips">${chips.map(c => `<button class="chip ${V.carFilter===c?'on':''}" onclick="A.carFilter('${c}')">${c}</button>`).join('')}</div>
+  ${list.length ? list.map(c => {
+    const d = drv(c.driverId);
+    return `<div class="card tap" onclick="A.go('#/car/${c.id}')">
+      <div class="car-top">
+        <div class="trip-ico">${I.car}</div>
+        <div class="car-main"><div class="car-name">${esc(c.name)}</div><div class="car-plate">${esc(c.plate)}</div></div>
+        ${statusChip(c.status)}
+      </div>
+      <div class="car-foot">
+        <span class="who"><i class="av">${esc(initial(d.name))}</i>${esc(d.name)}</span>
+        <span class="car-site">${esc(c.site||'—')} · ${esc(c.last||'—')}</span>
+      </div>
+    </div>`;
+  }).join('') : `<div class="card"><div class="empty">مفيش عربيات بالفلتر ده</div></div>`}`;
+}
+
+/* ================= car detail ================= */
+function scrCarDetail(id){
+  const c = S.cars.find(x => x.id === id) || S.cars[0];
+  if(!c) return '<div class="card"><div class="empty">العربية مش موجودة</div></div>';
+  const d = drv(c.driverId);
+  const month = dkey().slice(0,7);
+  const cTrips = S.trips.filter(t => t.carId === c.id && t.date.slice(0,7) === month).sort((a,b)=> a.date<b.date?1:-1);
+  const km = cTrips.reduce((a,t) => a + (Number(t.km)||0), 0);
+  const todayKm = S.trips.filter(t => t.carId === c.id && t.date === dkey()).reduce((a,t) => a + (Number(t.km)||0), 0);
+  const otH = S.overtime.filter(o => o.driverId === c.driverId && o.date.slice(0,7) === month).reduce((a,o) => a + otHours(o), 0);
+  const tab = V.carTab;
+  const equip = {};
+  cTrips.forEach(t => (t.equip||[]).forEach(e => { equip[e.n] = (equip[e.n]||0) + Number(e.q||0); }));
+  let body = '';
+  if(tab === 'trips'){
+    body = cTrips.length ? `<div class="tl">${cTrips.slice(0,8).map(tripCardTL).join('')}</div>` : `<div class="card"><div class="empty">مفيش مشاوير الشهر ده</div></div>`;
+  } else if(tab === 'equip'){
+    const keys = Object.keys(equip);
+    body = keys.length ? `<div class="card">${keys.map(k => `<div class="ot-row" style="margin-bottom:10px"><div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.cube}</div><div class="ot-main"><div class="ot-nm">${esc(k)}</div><div class="ot-sub">خرجت ${equip[k]} قطعة الشهر ده</div></div></div>`).join('')}</div>`
+      : `<div class="card"><div class="empty">مفيش معدات مسجلة على العربية دي</div></div>`;
+  } else {
+    body = `<div class="card">
+      <div class="field"><label>الموديل</label><input value="${esc(c.model||'')}" onchange="A.setCar('${c.id}','model',this.value)"></div>
+      <div class="field"><label>اللوحة</label><input value="${esc(c.plate)}" onchange="A.setCar('${c.id}','plate',this.value)"></div>
+      <div class="field" style="margin-bottom:0"><label>الحالة</label>
+        <select onchange="A.setCar('${c.id}','status',this.value)">
+          ${['شغالة','في الجراج','صيانة'].map(s => `<option ${s===c.status?'selected':''}>${s}</option>`).join('')}
+        </select></div>
+    </div>`;
+  }
+  return `
+  <div class="hdr">
+    <div><h1>تفاصيل العربية</h1><div class="sub">${esc(c.name)} ${esc(c.plate)}</div></div>
+    <div class="hdr-actions"><button class="icon-btn" onclick="A.carForm('${c.id}')">${I.dots}</button><a class="icon-btn" href="#/cars">${I.back}</a></div>
+  </div>
+  <div class="hero">
+    <div class="hero-top"><span class="hero-chip" style="background:rgba(47,191,168,.2);color:#8FE3D4">${esc(c.status)} دلوقتي</span><span class="hero-lbl" style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:11px;padding:5px 10px;color:#DCE7F2;font-weight:700">${I.car.replace('<svg','<svg style="width:14px;height:14px"')} ${esc(String(c.name).split(' ').slice(-1)[0])}</span></div>
+    <div style="display:flex;align-items:center;gap:12px;margin-top:14px">
+      <div style="width:56px;height:56px;border-radius:18px;background:rgba(255,255,255,.1);display:grid;place-items:center;flex:0 0 auto">${I.car}</div>
+      <div style="flex:1"><div style="font-size:20px;font-weight:800">${esc(c.name)} ${esc(c.model||'')}</div><div style="font-size:12.5px;color:#9FB4C9;font-weight:600;margin-top:4px">${esc(c.plate)}</div></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:16px;padding-top:13px;border-top:1px solid rgba(255,255,255,.12)">
+      <div><div style="font-size:11.5px;color:#9FB4C9;font-weight:600">آخر موقع</div><div style="font-size:13.5px;font-weight:800;margin-top:3px">${esc(c.site||'—')} · ${esc(c.last||'—')}</div></div>
+      <div style="text-align:left"><div style="font-size:11.5px;color:#9FB4C9;font-weight:600">المسافة النهاردة</div><div style="font-size:13.5px;font-weight:800;margin-top:3px">${todayKm} كم</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="drv">
+      <div class="av">${esc(initial(d.name))}</div>
+      <div style="flex:1"><div class="nm">${esc(d.name)}</div><div class="ph">${esc(d.phone||'')} · السواق المسؤول</div></div>
+      <a class="drv-call" href="tel:${esc(String(d.phone||'').replace(/\s/g,''))}">${I.phone}</a>
+    </div>
+  </div>
+  <div class="stats" style="grid-template-columns:1fr 1fr 1fr">
+    <div class="stat"><div class="lbl">مشاوير الشهر</div><div class="val">${cTrips.length}</div></div>
+    <div class="stat"><div class="lbl">كم</div><div class="val">${km}</div></div>
+    <div class="stat amber"><div class="lbl">سهر</div><div class="val">${otH}<small>س</small></div></div>
+  </div>
+  <div class="tabs">
+    ${[['trips','المشاوير'],['equip','المعدات'],['data','البيانات']].map(t => `<button class="chip ${tab===t[0]?'on':''}" onclick="A.carTab('${t[0]}')">${t[1]}</button>`).join('')}
+  </div>
+  ${body}
+  <div class="btn-row" style="margin-bottom:14px">
+    <button class="btn ghost" onclick="A.go('#/track')">${I.pin} التتبع</button>
+    <button class="btn primary" onclick="A.go('#/new/${c.id}')">${I.plus} مشوار جديد</button>
+  </div>`;
+}
+
+/* ================= new trip ================= */
+let F = null;
+function initF(carId){
+  if(!S.cars.length) return;
+  const c = S.cars.find(x => x.id === carId) || S.cars[0];
+  F = {sig: carId || '', carId: c.id, driverId: c.driverId, siteId: S.sites[0].id, equip: [], start: nowT(), end: '', notes: '', km: ''};
+}
+function scrNewTrip(carId){
+  if(!S.cars.length) return `<div class="hdr"><div><h1>مشوار جديد</h1><div class="sub">العربية والسواق والموقع والمعدات</div></div><div class="hdr-actions"><a class="icon-btn" href="#/trips">${I.back}</a></div></div>
+    <div class="card"><div class="empty">لازم تضيف عربية الأول<br><button class="btn primary sm" style="margin-top:12px;width:auto;padding:0 18px" onclick="A.carForm()">+ ضيف عربية</button></div></div>`;
+  if(!F || F.sig !== (carId || '')) initF(carId);
+  if(!F) return '<div class="card"><div class="empty">مفيش عربيات</div></div>';
+  const c = car(F.carId), d = drv(F.driverId);
+  return `
+  <div class="hdr">
+    <div><h1>مشوار جديد</h1><div class="sub">العربية والسواق والموقع والمعدات</div></div>
+    <div class="hdr-actions"><a class="icon-btn" href="#/trips">${I.back}</a></div>
+  </div>
+  <div class="card tap" onclick="A.pickCar()">
+    <div class="pick" style="border:0;padding:0">
+      <div class="ic">${I.car}</div>
+      <div style="flex:1"><div class="t2s">العربية</div><div class="t1">${esc(c.name)} · ${esc(c.plate)}</div></div>
+      <div class="chev">${I.chev}</div>
+    </div>
+  </div>
+  <div class="card tap" onclick="A.pickDriver()">
+    <div class="pick" style="border:0;padding:0">
+      <div class="ic" style="background:var(--ink);color:#fff;font-weight:800">${esc(initial(d.name))}</div>
+      <div style="flex:1"><div class="t2s">السواق</div><div class="t1">${esc(d.name)}</div></div>
+      <div class="chev">${I.chev}</div>
+    </div>
+  </div>
+  <div class="sec"><h2>الموقع</h2><button class="more" onclick="A.siteForm()">+ موقع جديد</button></div>
+  <div class="chips" style="padding-bottom:12px">
+    ${S.sites.map(s => `<button class="chip ${F.siteId===s.id?'on':''}" onclick="A.pickSite('${s.id}')">${esc(s.name)}</button>`).join('')}
+  </div>
+  <div class="sec"><h2>المعدات مع المشوار</h2><span class="hint">${F.equip.reduce((a,e)=>a+Number(e.q||0),0)} قطعة</span></div>
+  <div class="eq-chips" style="margin-bottom:14px">
+    ${F.equip.map((e,i) => `<span class="eq" onclick="A.delEquip(${i})">${esc(e.n)} ×${e.q} ${I.x}</span>`).join('')}
+    <button class="eq add" onclick="A.equipForm()">+ إضافة معدة</button>
+  </div>
+  <div class="two" style="margin-bottom:12px">
+    <div class="field" style="margin:0"><label>الانطلاق</label><input type="time" value="${F.start}" onchange="A.setF('start',this.value)"></div>
+    <div class="field" style="margin:0"><label>العودة المتوقعة</label><input type="time" value="${F.end}" onchange="A.setF('end',this.value)"></div>
+  </div>
+  <div class="field"><label>المسافة (كم) — اختياري</label><input type="number" inputmode="numeric" value="${F.km}" placeholder="0" onchange="A.setF('km',this.value)"></div>
+  <div class="field"><label>ملاحظات</label><textarea placeholder="تحميل المعدات من المخزن قبل الانطلاق، والتسليم لمسؤول الموقع مع إذن الصرف..." onchange="A.setF('notes',this.value)">${esc(F.notes)}</textarea></div>
+  <div class="savebar"><button class="btn primary" onclick="A.saveTrip()">${I.check} حفظ المشوار</button></div>`;
+}
+
+/* ================= tracking ================= */
+function scrTrack(){
+  const list = S.cars.filter(c => c.status === 'شغالة');
+  if(!S.cars.length) return `<div class="hdr"><div><h1>التتبع</h1><div class="sub">كل عربية بسواقها وحالتها وآخر موقع</div></div></div>
+    <div class="card"><div class="empty">مفيش عربيات مسجلة لسه<br><button class="btn primary sm" style="margin-top:12px;width:auto;padding:0 18px" onclick="A.carForm()">+ ضيف عربية</button></div></div>`;
+  const sel = S.cars.find(c => c.id === V.track) || list[0] || S.cars[0];
+  const d = drv(sel.driverId);
+  const pos = {c1:[56,30], c2:[34,60], c5:[18,26], c6:[46,80]};
+  const pins = list.map((c,i) => {
+    const p = pos[c.id] || [30 + i*14, 40 + i*12];
+    return `<div class="pin ${c.id===sel.id?'sel':''}" style="right:${p[0]}%;top:${p[1]}%" onclick="A.pickTrack('${c.id}')">
+      <span class="lbl">${esc(c.site||'')}</span>${I.car}</div>`;
+  }).join('');
+  const km = S.trips.filter(t => t.carId === sel.id && t.date === dkey()).reduce((a,t)=>a+(Number(t.km)||0),0);
+  return `
+  <div class="hdr">
+    <div><h1>التتبع</h1><div class="sub">كل عربية بسواقها وحالتها وآخر موقع</div></div>
+  </div>
+  <div class="map">
+    <div class="grid"></div>
+    <div class="blk" style="right:6%;top:12%;width:22%;height:14%"></div>
+    <div class="blk" style="right:34%;top:8%;width:18%;height:20%"></div>
+    <div class="blk" style="right:58%;top:16%;width:26%;height:12%"></div>
+    <div class="blk" style="right:10%;top:34%;width:20%;height:18%"></div>
+    <div class="blk" style="right:40%;top:40%;width:24%;height:14%"></div>
+    <div class="blk" style="right:70%;top:44%;width:22%;height:16%"></div>
+    <div class="blk" style="right:14%;top:62%;width:26%;height:14%"></div>
+    <div class="blk" style="right:48%;top:64%;width:20%;height:16%"></div>
+    <div class="blk" style="right:8%;top:80%;width:34%;height:12%"></div>
+    <div class="road-v" style="right:32%"></div><div class="road-v" style="right:66%"></div>
+    <div class="road-h" style="top:30%"></div><div class="road-h" style="top:58%"></div><div class="road-h" style="top:78%"></div>
+    <svg class="route" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <path d="M44 30 L36 30 L30 22" fill="none" stroke="#1B3A5B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="pin dest" style="right:70%;top:22%;background:#fff">${I.pin}</div>
+    <div class="speed" style="right:44%;top:47%">42 كم/س</div>
+    ${pins}
+    <div class="searchbar">
+      <div class="f">${I.filter}</div>
+      <div class="in">${I.search} دوّر على عربية أو موقع</div>
+    </div>
+  </div>
+  <div class="sheet-card">
+    <div class="grab"></div>
+    <div class="ot-row">
+      <div class="av">${I.car}</div>
+      <div class="ot-main"><div class="ot-nm">${esc(sel.name)}</div><div class="ot-sub">${esc(sel.plate)} · ${esc(d.name)}</div></div>
+      ${statusChip(sel.status)}
+    </div>
+    <div class="stats" style="grid-template-columns:1fr 1fr 1fr;margin:13px 0 10px">
+      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">المسافة</div><div class="val" style="font-size:17px">${km}<small>كم</small></div></div>
+      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">آخر تحديث</div><div class="val" style="font-size:17px">${esc(sel.last||'—')}</div></div>
+      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">الموقع</div><div class="val" style="font-size:17px">${esc(sel.site||'—')}</div></div>
+    </div>
+    <div class="note">${I.wifi}<div>الموقع ده آخر تحديث مسجّل. التتبع اللحظي هيتوصل بأجهزة الشركة المركّبة في العربيات.</div></div>
+    <div class="btn-row" style="margin-top:12px">
+      <a class="btn ghost" href="tel:${esc(String(d.phone||'').replace(/\s/g,''))}">${I.phone} كلّم السواق</a>
+      <button class="btn primary" onclick="A.go('#/car/${sel.id}')">${I.car} تفاصيل العربية</button>
+    </div>
+  </div>`;
+}
+
+/* ================= overtime ================= */
+function scrOvertime(){
+  const today = dkey(), f = V.otFilter;
+  const chips = [['today','النهاردة'],['yesterday','امبارح'],['week','الأسبوع']];
+  const listFor = f === 'today' ? today : f === 'yesterday' ? shift(-1) : null;
+  const rows = S.overtime.filter(o => listFor ? o.date === listFor : o.date >= shift(-6));
+  const total = rows.reduce((a,o) => a + otHours(o), 0);
+  const tH = otOn(today).reduce((a,o)=>a+otHours(o),0), yH = otOn(shift(-1)).reduce((a,o)=>a+otHours(o),0);
+  const month = dkey().slice(0,7);
+  const mRows = S.overtime.filter(o => o.date.slice(0,7) === month);
+  const mH = mRows.reduce((a,o)=>a+otHours(o),0);
+  const mPeople = new Set(mRows.map(o => o.driverId)).size;
+  const cap = Math.max(12, Math.ceil(total/4)*4);
+  return `
+  <div class="hdr">
+    <div><h1>السهر والوقت الإضافي</h1><div class="sub">${arDate()} · الإضافي بعد ${t12(S.settings.otStart)}</div></div>
+    <div class="hdr-actions"><button class="icon-btn" onclick="A.otForm()">${I.plus}</button></div>
+  </div>
+  <div class="chips">${chips.map(c => `<button class="chip ${f===c[0]?'on':''}" onclick="A.otFilter('${c[0]}')">${c[1]}</button>`).join('')}</div>
+  <div class="amber-card">
+    <div class="row1">
+      <div><div class="k">${f==='yesterday'?'سهر امبارح':'سهر النهاردة'}</div><div class="v">${rows.length}<small>موظفين</small></div></div>
+      <div style="text-align:left"><div class="k">وقت إضافي</div><div class="v">${total}<small>ساعة</small></div></div>
+    </div>
+    <div class="bar2"><i style="width:${Math.min(100, Math.round(total/cap*100))}%"></i></div>
+    <div class="foot">امبارح: ${otOn(shift(-1)).length} موظفين · ${yH} ساعة</div>
+  </div>
+  <div class="sec"><h2>${f==='yesterday'?'اللي سهر امبارح':'اللي سهر النهاردة'}</h2><span class="hint">تعديل يدوي</span></div>
+  ${rows.length ? rows.map(o => {
+    const d = drv(o.driverId);
+    const h = otHours(o);
+    return `<div class="card">
+      <div class="ot-row">
+        <div class="av">${esc(initial(d.name))}</div>
+        <div class="ot-main"><div class="ot-nm">${esc(d.name)}</div><div class="ot-sub">خروج ${t12(o.exit)}${o.manual!=null?' · تعديل يدوي':''}</div></div>
+        <span class="ot-val">+${h} س</span>
+        <button class="ot-edit" onclick="A.otForm('${o.id}')">${I.pencil}</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="card"><div class="empty">محدش سهر في الفترة دي</div></div>`}
+  <button class="btn ghost" onclick="A.otForm()" style="margin-bottom:12px">${I.plus} إضافة سهر يدوي</button>
+  <div class="card tap" onclick="A.go('#/reports')">
+    <div class="ot-row">
+      <div class="av" style="background:#EEF2F8;color:#1B3A5B">${I.file}</div>
+      <div class="ot-main"><div class="ot-nm">كشف السهر — ${ARM[Number(month.slice(5,7))-1]}</div><div class="ot-sub">${mH} ساعة إضافي على ${mPeople} موظفين</div></div>
+      <div class="chev" style="color:#C2CEDC">${I.chev}</div>
+    </div>
+  </div>`;
+}
+
+/* ================= account ================= */
+function scrMe(){
+  const me = S.settings.me;
+  const rows1 = [
+    ['العربيات والسواقين', `${S.cars.length} عربيات · ${S.drivers.length} سواقين`, 'car', "A.go('#/cars')"],
+    ['المواقع', `${S.sites.length} مواقع مسجلة`, 'pin', "A.sitesSheet()"],
+    ['الاتصال بالسيرفر', CLOUD.mode === 'cloud' ? ('متصل · ' + (CLOUD.email || '')) : CLOUD_MSG, 'wifi', "A.cloudSheet()", CLOUD.mode === 'cloud' ? 'متصل' : 'محلي'],
+    ['ربط أجهزة التتبع', 'بيانات الشركة لسه مش متسجلة', 'wifi', "A.trackInfo()", 'هيتربط'],
+    ['إعدادات السهر والوقت الإضافي', `بداية الوقت الإضافي ${t12(S.settings.otStart)}`, 'clock', "A.otSettings()"],
+    ['التنبيهات', 'مشاوير · سهر · صيانة', 'bell', "A.notify()"]
+  ];
+  const rows2 = [
+    ['النسخ الاحتياطي', 'نسخة على الموبايل', 'file', "A.backup()"],
+    ['عن البرنامج', `الإصدار ${S.settings.version}`, 'dots', "A.about()"]
+  ];
+  const rowHtml = r => `<div class="row-i" onclick="${r[3]}">
+      <div class="ic">${I[r[2]]}</div>
+      <div class="tx"><div class="t1">${esc(r[0])}</div><div class="t2s">${esc(r[1])}</div></div>
+      ${r[4] ? `<span class="pill">${esc(r[4])}</span>` : ''}
+      <div class="chev">${I.chev}</div>
+    </div>`;
+  return `
+  <div class="hdr"><div><h1>حسابي</h1><div class="sub">الإعدادات وربط أجهزة التتبع</div></div></div>
+  <div class="card">
+    <div class="me">
+      <div class="av">${esc(initial(me.name))}<span class="dot"></span></div>
+      <div><div class="nm">${esc(me.name)}</div><div class="rl">${esc(me.role)} · ${esc(me.phone)}</div></div>
+      <span class="on-chip" onclick="A.cloudSheet()">${CLOUD.mode === 'cloud' ? 'متصل' : 'على الموبايل'}</span>
+    </div>
+  </div>
+  <div class="rows">${rows1.map(rowHtml).join('')}</div>
+  <div class="rows">${rows2.map(rowHtml).join('')}</div>
+  <button class="logout" onclick="A.logout()">${I.out} تسجيل خروج</button>
+  <div style="height:14px"></div>`;
+}
+
+/* ================= reports (4) ================= */
+function scrReports(){
+  const today = dkey();
+  const tt = tripsOn(today);
+
+  // 1) trips today by hour
+  const hours = []; for(let h = 6; h <= 17; h++) hours.push(h);
+  const byHour = hours.map(h => tt.filter(t => Number(String(t.start).split(':')[0]) === h).length);
+  const maxH = Math.max(1, ...byHour);
+
+  // 2) hours per driver today
+  const perDrv = S.drivers.map(d => ({
+    d, m: tt.filter(t => t.driverId === d.id).reduce((a,t) => a + tripMin(t), 0)
+  })).filter(x => x.m > 0).sort((a,b) => b.m - a.m);
+  const maxDrv = Math.max(1, ...perDrv.map(x => x.m));
+
+  // 3) overtime last 7 days
+  const days = []; for(let i = 6; i >= 0; i--) days.push(shift(-i));
+  const otDay = days.map(k => otOn(k).reduce((a,o) => a + otHours(o), 0));
+  const maxOt = Math.max(1, ...otDay);
+  const otTotal = otDay.reduce((a,b) => a+b, 0);
+
+  // 4) car utilization last 7 days (hours on trips / 10h a day)
+  const util = S.cars.map(c => {
+    const m = S.trips.filter(t => t.carId === c.id && t.date >= shift(-6)).reduce((a,t) => a + tripMin(t), 0);
+    return {c, pct: Math.min(100, Math.round(m / 60 / (7*10) * 100))};
+  }).sort((a,b) => b.pct - a.pct);
+  const avg = util.length ? Math.round(util.reduce((a,x) => a+x.pct, 0) / util.length) : 0;
+
+  const barChart = (vals, labels, hiIdx, sub) => `
+    <div class="chart">
+      ${vals.map((v,i) => `<div class="col"><em>${v||''}</em><i class="${i===hiIdx?'hi':''}" style="height:${Math.max(3, Math.round(v/Math.max(1,...vals)*100))}%"></i><b>${labels[i]}</b></div>`).join('')}
+    </div>
+    ${sub ? `<div class="total">${sub}</div>` : ''}`;
+
+  const maxIdx = byHour.indexOf(Math.max(...byHour));
+  return `
+  <div class="hdr">
+    <div><h1>التقارير</h1><div class="sub">كل الأرقام محسوبة من المشاوير والسهر المسجّل</div></div>
+    <div class="hdr-actions"><a class="icon-btn" href="#/home">${I.back}</a></div>
+  </div>
+  <div class="card">
+    <div class="sec" style="margin:0 0 2px"><h2>مشاوير اليوم على الساعات</h2><span class="hint">${tt.length} مشوار</span></div>
+    ${barChart(byHour, hours.map(h => h), maxIdx, `أعلى ساعة: ${hours[maxIdx]}:00 · ${byHour[maxIdx]} مشوار`)}
+  </div>
+  <div class="card">
+    <div class="sec" style="margin:0 0 2px"><h2>ساعات كل سواق النهاردة</h2><span class="hint">${(perDrv.reduce((a,x)=>a+x.m,0)/60).toFixed(1)} ساعة</span></div>
+    ${perDrv.length ? `<div class="hbars">${perDrv.map(x => `
+      <div class="hb"><span class="nm">${esc(x.d.name.split(' ')[0])}</span>
+        <span class="track"><i style="width:${Math.round(x.m/maxDrv*100)}%"></i></span>
+        <span class="vv">${(x.m/60).toFixed(1)} س</span></div>`).join('')}</div>`
+      : `<div class="empty">مفيش مشاوير النهاردة</div>`}
+  </div>
+  <div class="card">
+    <div class="sec" style="margin:0 0 2px"><h2>السهر آخر أسبوع</h2><span class="hint">${otTotal} ساعة</span></div>
+    ${barChart(otDay, days.map(k => k.slice(8)), 6, `امبارح ${otDay[5]} ساعة · النهاردة ${otDay[6]} ساعة`)}
+  </div>
+  <div class="card">
+    <div class="sec" style="margin:0 0 2px"><h2>استخدام العربيات آخر أسبوع</h2><span class="hint">متوسط ${avg}%</span></div>
+    <div class="hbars">${util.map(x => `
+      <div class="hb"><span class="nm">${esc(x.c.name.split(' ').slice(-1)[0])} ${esc(x.c.plate.split(' ').pop())}</span>
+        <span class="track"><i style="width:${x.pct}%"></i></span>
+        <span class="vv">${x.pct}%</span></div>`).join('')}</div>
+  </div>
+  <div class="note" style="margin-bottom:16px">${I.chart}<div>الاستخدام = ساعات المشاوير ÷ ١٠ ساعات شغل × ٧ أيام. الأرقام دي من البيانات اللي في التطبيق دلوقتي.</div></div>`;
+}
+
+/* ================= sheets ================= */
+function carForm(id){
+  const c = id ? S.cars.find(x => x.id === id) : null;
+  const d = c ? drv(c.driverId) : {name:'', phone:''};
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button>
+    <h3>${c ? 'تعديل العربية' : 'عربية جديدة'}</h3>
+    <div class="field"><label>اسم العربية</label><input id="f_name" value="${esc(c?c.name:'')}" placeholder="تويوتا هايس"></div>
+    <div class="two">
+      <div class="field"><label>الموديل</label><input id="f_model" value="${esc(c?c.model||'':'')}" placeholder="2022"></div>
+      <div class="field"><label>اللوحة</label><input id="f_plate" value="${esc(c?c.plate:'')}" placeholder="أ ب ج 4821"></div>
+    </div>
+    <div class="field"><label>الحالة</label><select id="f_status">
+      ${['شغالة','في الجراج','صيانة'].map(s => `<option ${c&&s===c.status?'selected':''}>${s}</option>`).join('')}
+    </select></div>
+    <div class="two">
+      <div class="field"><label>السواق</label><input id="f_drv" value="${esc(d.name)}" placeholder="محمود سيد"></div>
+      <div class="field"><label>تليفون السواق</label><input id="f_phone" value="${esc(d.phone||'')}" placeholder="0100 000 0000"></div>
+    </div>
+    <button class="btn primary" onclick="A.saveCar('${id||''}')">${I.check} حفظ</button>
+    ${c ? `<button class="danger-link" onclick="A.delCar('${id}')">حذف العربية</button>` : ''}`);
+}
+function pickCar(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>اختار العربية</h3>
+    <div class="list-pick">${S.cars.map(c => `<button class="pick" onclick="A.setCarPick('${c.id}')">
+      <div class="ic">${I.car}</div><div style="flex:1"><div class="t1">${esc(c.name)} · ${esc(c.plate)}</div><div class="t2s">${esc(c.status)}</div></div>
+      <div class="chev">${I.chev}</div></button>`).join('')}</div>`);
+}
+function pickDriver(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>اختار السواق</h3>
+    <div class="list-pick">${S.drivers.map(d => `<button class="pick" onclick="A.setDriverPick('${d.id}')">
+      <div class="ic" style="background:var(--ink);color:#fff;font-weight:800">${esc(initial(d.name))}</div>
+      <div style="flex:1"><div class="t1">${esc(d.name)}</div><div class="t2s">${esc(d.phone||'')}</div></div>
+      <div class="chev">${I.chev}</div></button>`).join('')}</div>`);
+}
+function equipForm(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>إضافة معدة</h3>
+    <div class="field"><label>اسم المعدة</label><input id="f_eq" placeholder="صمام بوابة"></div>
+    <div class="field"><label>العدد</label><input id="f_qty" type="number" inputmode="numeric" value="1"></div>
+    <button class="btn primary" onclick="A.addEquip()">${I.plus} إضافة</button>`);
+}
+function siteForm(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>موقع جديد</h3>
+    <div class="field"><label>اسم الموقع</label><input id="f_site" placeholder="نسر 4"></div>
+    <button class="btn primary" onclick="A.addSite()">${I.check} إضافة الموقع</button>`);
+}
+function sitesSheet(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>المواقع</h3>
+    <div class="list-pick">${S.sites.map(s => `<div class="pick"><div class="ic">${I.pin}</div>
+      <div style="flex:1"><div class="t1">${esc(s.name)}</div></div>
+      <button class="ot-edit" onclick="A.delSite('${s.id}')">${I.trash}</button></div>`).join('')}</div>
+    <button class="btn ghost" onclick="A.siteForm()">${I.plus} موقع جديد</button>`);
+}
+function equipSheet(){
+  const eq = {};
+  tripsOn(dkey()).forEach(t => (t.equip||[]).forEach(e => { eq[e.n] = (eq[e.n]||0) + Number(e.q||0); }));
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>معدات خارجة النهاردة</h3>
+    ${Object.keys(eq).map(k => `<div class="ot-row" style="margin-bottom:10px"><div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.cube}</div>
+      <div class="ot-main"><div class="ot-nm">${esc(k)}</div></div><span class="ot-val">${eq[k]} قطعة</span></div>`).join('') || '<div class="empty">مفيش معدات خارجة</div>'}`);
+}
+function tripSheet(id){
+  const t = S.trips.find(x => x.id === id); if(!t) return;
+  const c = car(t.carId), d = drv(t.driverId);
+  const src = t.docRef ? `إذن مخزني ${esc(t.docRef.doc_no||'')} · ${esc(t.docRef.doc_type||'')}` : 'مشوار مسجّل يدوي';
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button>
+    <h3>${esc(site(t.siteId).name)}</h3>
+    <div class="ot-row" style="margin-bottom:12px">
+      <div class="av">${I.car}</div>
+      <div class="ot-main"><div class="ot-nm">${esc(c.name)}</div><div class="ot-sub">${esc(c.plate)} · ${esc(d.name)}</div></div>
+      ${statusChip(t.status)}
+    </div>
+    <div class="two" style="margin-bottom:12px">
+      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">الانطلاق</div><div class="val" style="font-size:16px">${t12(t.start)}</div></div>
+      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">${t.end?'الوصول':'المدة'}</div><div class="val" style="font-size:16px">${t.end?t12(t.end):(tripMin(t)/60).toFixed(1)+' س'}</div></div>
+    </div>
+    <div class="field"><label>المصدر</label><div class="pick" style="border:0;padding:0"><div class="ic">${I.file}</div><div style="flex:1"><div class="t1" style="font-size:13px">${src}</div></div></div></div>
+    ${t.notes ? `<div class="field"><label>ملاحظات</label><div class="note">${esc(t.notes)}</div></div>` : ''}
+    <div class="btn-row" style="margin-bottom:8px">
+      <button class="btn ghost sm" onclick="A.tripStatus('${t.id}','في الموقع')">في الموقع</button>
+      <button class="btn primary sm" onclick="A.tripStatus('${t.id}','خلص')">${I.check} خلص</button>
+    </div>
+    <button class="danger-link" onclick="A.delTrip('${t.id}')">حذف المشوار</button>`);
+}
+function otForm(id){
+  const o = id ? S.overtime.find(x => x.id === id) : null;
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button>
+    <h3>${o ? 'تعديل سهر' : 'إضافة سهر يدوي'}</h3>
+    <div class="field"><label>السواق</label><select id="f_drv">${S.drivers.map(d => `<option value="${d.id}" ${o&&o.driverId===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>التاريخ</label><input id="f_date" type="date" value="${o?o.date:dkey()}"></div>
+    <div class="two">
+      <div class="field"><label>وقت الخروج</label><input id="f_exit" type="time" value="${o?o.exit:'23:00'}"></div>
+      <div class="field"><label>ساعات يدوي (اختياري)</label><input id="f_manual" type="number" step="0.5" value="${o&&o.manual!=null?o.manual:''}" placeholder="تلقائي"></div>
+    </div>
+    <div class="field"><label>ملاحظة</label><input id="f_note" value="${esc(o?o.note:'')}" placeholder="شغل زيادة على الموقع"></div>
+    <button class="btn primary" onclick="A.saveOt('${id||''}')">${I.check} حفظ</button>
+    ${o ? `<button class="danger-link" onclick="A.delOt('${id}')">حذف السهر</button>` : ''}`);
+}
+function otSettings(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>إعدادات السهر</h3>
+    <div class="field"><label>بداية الوقت الإضافي</label><input id="f_otstart" type="time" value="${S.settings.otStart}"></div>
+    <div class="field"><div class="hint">كل ساعة بعد الوقت ده بتتحسب إضافي، وتقدر تعدّلها يدوي من شاشة السهر.</div></div>
+    <button class="btn primary" onclick="A.saveOtSettings()">${I.check} حفظ</button>`);
+}
+function trackInfo(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>ربط أجهزة التتبع</h3>
+    <div class="note" style="margin-bottom:12px">${I.wifi}<div>التتبع اللحظي في التطبيق ده هيتوصل بأجهزة الشركة المركّبة في العربيات (GPS من مزوّد الشركة). لحد ما بيانات المزوّد والـAPI تتسجل، الخريطة بتعرض آخر موقع مسجّل لكل عربية من المشاوير.</div></div>
+    <div class="field"><label>مزوّد الأجهزة</label><input placeholder="لسه مش متسجل" disabled></div>
+    <div class="field"><label>API / الحساب</label><input placeholder="لسه مش متسجل" disabled></div>
+    <div class="hint" style="font-size:11.5px;color:var(--muted2);font-weight:600">مفيش تتبع من موبايل السواق — الأجهزة هي المصدر.</div>`);
+}
+function backup(){
+  const data = JSON.stringify(S, null, 1);
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>النسخ الاحتياطي</h3>
+    <div class="pick" style="margin-bottom:10px"><div class="ic">${I.car}</div><div style="flex:1"><div class="t1">${S.cars.length} عربيات · ${S.drivers.length} سواقين</div><div class="t2s">${S.trips.length} مشوار · ${S.overtime.length} سهر</div></div></div>
+    <button class="btn primary" onclick="A.download()">${I.file} نزّل نسخة على الموبايل</button>`);
+}
+function about(){
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>عن البرنامج</h3>
+    <div class="pick" style="margin-bottom:10px"><div class="ic">${I.car}</div><div style="flex:1"><div class="t1">عربيات الشغل</div><div class="t2s">الإصدار ${S.settings.version} · معاينة</div></div></div>
+    <div class="note">${I.file}<div>النسخة دي معاينة ببيانات تجريبية على الموبايل. الربط بقاعدة بيانات مخزني (الأذون لحظيًا) بيتوصل في النسخة اللي بتترفع على GitHub.</div></div>`);
+}
+
+/* ================= actions ================= */
+let pending = null;
+function confirmSheet(title, text, fn){
+  pending = fn;
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button>
+    <h3>${esc(title)}</h3><div style="font-size:13px;color:var(--muted);font-weight:600;margin-bottom:16px;line-height:1.6">${esc(text)}</div>
+    <button class="btn danger" onclick="A.doConfirm()">تأكيد</button>
+    <button class="btn ghost" style="margin-top:9px" onclick="A.close()">إلغاء</button>`);
+}
+const A = {
+  go(h){ if(location.hash === h) render(); else location.hash = h; },
+  close(){ closeSheet(); },
+  doConfirm(){ const f = pending; pending = null; closeSheet(); if(f) f(); },
+  notify(){ toast('مفيش تنبيهات جديدة'); },
+  search(v){ V.q = v; render(); const el = $('#q'); if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} } },
+  carFilter(f){ V.carFilter = f; render(); },
+  tripFilter(f){ V.tripFilter = f; render(); },
+  otFilter(f){ V.otFilter = f; render(); },
+  carTab(t){ V.carTab = t; render(); },
+  pickTrack(id){ V.track = id; render(); },
+
+  carForm(id){ carForm(id); },
+  saveCar(id){
+    const name = $('#f_name').value.trim(), plate = $('#f_plate').value.trim();
+    const model = $('#f_model').value.trim(), status = $('#f_status').value;
+    const dname = $('#f_drv').value.trim(), dphone = $('#f_phone').value.trim();
+    if(!name || !plate) return toast('اسم العربية واللوحة مطلوبين');
+    let d = S.drivers.find(x => x.name === dname);
+    if(!d && dname){ d = {id:uid('d'), name:dname, phone:dphone}; S.drivers.push(d); }
+    if(d && dphone) d.phone = dphone;
+    if(id){
+      const c = S.cars.find(x => x.id === id);
+      Object.assign(c, {name, plate, model, status, driverId: d ? d.id : c.driverId});
+      toast('اتعدلت العربية');
+    } else {
+      S.cars.push({id:uid('c'), name, plate, model, status, driverId: d?d.id:S.drivers[0].id, site:'الجراج', last:t12(nowT())});
+      toast('اتضافت العربية');
+    }
+    save(); closeSheet(); render();
+  },
+  delCar(id){
+    const c = S.cars.find(x => x.id === id);
+    confirmSheet('حذف العربية', `هتتشال ${c.name} ${c.plate} من القائمة. مشاويرها القديمة هتفضل في السجل.`, () => {
+      S.cars = S.cars.filter(x => x.id !== id); save(); toast('اتشالت'); location.hash = '#/cars'; render();
+    });
+  },
+  setCar(id, field, val){
+    const c = S.cars.find(x => x.id === id); if(!c) return;
+    c[field] = val; save(); render(); toast('اتحفظ');
+  },
+
+  pickCar(){ pickCar(); },
+  setCarPick(id){ F.carId = id; const c = car(id); F.driverId = c.driverId; closeSheet(); render(); },
+  pickDriver(){ pickDriver(); },
+  setDriverPick(id){ F.driverId = id; closeSheet(); render(); },
+  pickSite(id){ F.siteId = id; render(); },
+
+  equipForm(){ equipForm(); },
+  addEquip(){
+    const n = $('#f_eq').value.trim(), q = Number($('#f_qty').value) || 1;
+    if(!n) return toast('اكتب اسم المعدة');
+    F.equip.push({n, q}); closeSheet(); render();
+  },
+  delEquip(i){ F.equip.splice(i,1); render(); },
+  equipSheet(){ equipSheet(); },
+
+  siteForm(){ siteForm(); },
+  addSite(){
+    const n = $('#f_site').value.trim(); if(!n) return toast('اكتب اسم الموقع');
+    const s = {id:uid('s'), name:n}; S.sites.push(s); if(F) F.siteId = s.id; save(); closeSheet(); render(); toast('اتضاف الموقع');
+  },
+  sitesSheet(){ sitesSheet(); },
+  delSite(id){ S.sites = S.sites.filter(s => s.id !== id); save(); render(); sitesSheet(); toast('اتشال'); },
+
+  setF(k, v){ F[k] = v; },
+  saveTrip(){
+    if(!F) return;
+    const t = {id:uid('t'), carId:F.carId, driverId:F.driverId, siteId:F.siteId, date:dkey(),
+      start:F.start || nowT(), end:null, status:'في الطريق', km:Number(F.km)||0,
+      equip:F.equip.slice(), notes:F.notes||'', docRef:null};
+    S.trips.push(t);
+    const c = S.cars.find(x => x.id === F.carId);
+    if(c){ c.status = 'شغالة'; c.site = site(F.siteId).name; c.last = t12(t.start); }
+    save(); F = null; toast('اتحفظ المشوار'); location.hash = '#/trips'; render();
+  },
+  tripSheet(id){ tripSheet(id); },
+  tripStatus(id, st){
+    const t = S.trips.find(x => x.id === id); if(!t) return;
+    t.status = st;
+    if(st === 'خلص'){ t.end = nowT(); const c = S.cars.find(x => x.id === t.carId); if(c){ c.status = 'في الجراج'; c.site = 'الجراج'; c.last = t12(t.end); } }
+    if(st === 'في الموقع'){ const c = S.cars.find(x => x.id === t.carId); if(c){ c.site = site(t.siteId).name; c.last = t12(nowT()); } }
+    save(); closeSheet(); render(); toast('اتحدّث المشوار');
+  },
+  delTrip(id){
+    confirmSheet('حذف المشوار', 'المشوار هيتشال من السجل نهائي.', () => {
+      S.trips = S.trips.filter(x => x.id !== id); save(); toast('اتشال'); render();
+    });
+  },
+
+  otForm(id){ otForm(id); },
+  saveOt(id){
+    const driverId = $('#f_drv').value, date = $('#f_date').value || dkey();
+    const exit = $('#f_exit').value || '23:00';
+    const man = $('#f_manual').value.trim();
+    const note = $('#f_note').value.trim();
+    if(id){
+      const o = S.overtime.find(x => x.id === id);
+      Object.assign(o, {driverId, date, exit, manual: man === '' ? null : Number(man), note});
+      toast('اتعدل السهر');
+    } else {
+      S.overtime.push({id:uid('o'), driverId, date, exit, manual: man === '' ? null : Number(man), note});
+      toast('اتضاف السهر');
+    }
+    save(); closeSheet(); render();
+  },
+  delOt(id){
+    confirmSheet('حذف السهر', 'السهر هيتشال من الكشف.', () => {
+      S.overtime = S.overtime.filter(x => x.id !== id); save(); closeSheet(); render(); toast('اتشال');
+    });
+  },
+  otSettings(){ otSettings(); },
+  saveOtSettings(){
+    S.settings.otStart = $('#f_otstart').value || '21:00'; save(); closeSheet(); render(); toast('اتحفظ');
+  },
+  trackInfo(){ trackInfo(); },
+  backup(){ backup(); },
+  download(){
+    const blob = new Blob([JSON.stringify(S, null, 1)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'fleet-backup-' + dkey() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('نزلت النسخة');
+  },
+  about(){ about(); },
+  cloudSheet(){ cloudSheet(); },
+  async cloudIn(){
+    const email = ($('#c_email').value || '').trim(), pass = $('#c_pass').value || '';
+    if(!email || !pass) return toast('اكتب الإيميل والباسورد');
+    toast('بيدخل...');
+    const r = await FleetCloud.signIn(email, pass);
+    if(!r.ok) return toast(r.msg || 'مش قادر أدخل');
+    CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = email; CLOUD_MSG = 'متصل بالسيرفر';
+    S = Object.assign({}, S, FleetCloud.mapAll(r.data));
+    if(!S.settings) S.settings = load().settings;
+    closeSheet(); render(); toast('متصل — البيانات بقت من السيرفر');
+  },
+  async cloudOut(){
+    await FleetCloud.signOut();
+    CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD_MSG = cloudMsg('no-session');
+    closeSheet(); render(); toast('خرجت من السيرفر — البيانات على الموبايل');
+  },
+  logout(){
+    confirmSheet('تسجيل خروج', 'النسخة دي شغالة على بيانات الموبايل ومفيش حسابات لسه. الخروج هيمسح بيانات التطبيق من الجهاز.', () => {
+      try{ localStorage.removeItem(KEY); }catch(e){}
+      S = load(); location.hash = '#/home'; render(); toast('رجعت لبيانات البداية');
+    });
+  }
+};
+window.A = A;
+
+/* ===== ربط مخزني (بيتفتح في نسخة GitHub) =====
+   المعاينة دي: مفيش اتصال ومفيش مفاتيح.
+   النسخة المربوطة: Supabase URL + publishable key + تسجيل دخول، وبعدها
+   قراءة documents (vehicle_no و driver مش فاضيين، deleted_at فاضي)
+   + اشتراك postgres_changes على جدول documents، والمشوار يتسجل في fleet_trips بـ doc_id.
+   من غير أي كتابة على جداول مخزني.
+================================================ */
+
+
+/* ================= self test (?selftest=1) ================= */
+function selfTest(){
+  const out = [];
+  const t = (name, fn) => { try { const r = fn(); out.push((r === true ? 'OK   ' : 'FAIL ') + name + (r === true ? '' : ' :: ' + r)); } catch(e){ out.push('ERR  ' + name + ' :: ' + e.message); } };
+  t('routes render', () => { ['#/home','#/trips','#/cars','#/car/c1','#/new','#/track','#/overtime','#/me','#/reports'].forEach(h => { location.hash = h; render(); if(!document.querySelector('#app').innerHTML.length) throw new Error('empty ' + h); }); return true; });
+  t('cars seeded = 6', () => S.cars.length === 6 || S.cars.length);
+  t('add car', () => { const n = S.cars.length; carForm(); document.querySelector('#f_name').value = 'تست عربية'; document.querySelector('#f_plate').value = 'ت س ت 0001'; document.querySelector('#f_drv').value = 'سواق تست'; document.querySelector('#f_phone').value = '0100'; A.saveCar(''); return S.cars.length === n+1 || S.cars.length; });
+  t('new car has driver', () => { const c = S.cars[S.cars.length-1]; const d = S.drivers.find(x => x.id === c.driverId); return d && d.name === 'سواق تست' || (d && d.name); });
+  t('edit car status', () => { const c = S.cars[S.cars.length-1]; A.setCar(c.id, 'status', 'صيانة'); return S.cars[S.cars.length-1].status === 'صيانة' || S.cars[S.cars.length-1].status; });
+  t('delete car', () => { const c = S.cars[S.cars.length-1]; const n = S.cars.length; A.delCar(c.id); A.doConfirm(); return S.cars.length === n-1 || S.cars.length; });
+  t('create trip', () => { const n = S.trips.length; location.hash = '#/new'; render(); F.siteId = 's3'; F.equip = [{n:'صمام بوابة', q:2}]; F.start = '11:30'; A.saveTrip(); return S.trips.length === n+1 || S.trips.length; });
+  t('trip sets car live', () => { const tr = S.trips[S.trips.length-1]; const c = car(tr.carId); return (c.status === 'شغالة' && c.site === site(tr.siteId).name) || c.status + '/' + c.site; });
+  t('trip status done', () => { const tr = S.trips[S.trips.length-1]; A.tripStatus(tr.id, 'خلص'); const x = S.trips.find(y => y.id === tr.id); return (x.status === 'خلص' && !!x.end) || x.status; });
+  t('overtime calc', () => { const o = {driverId:'d1', date:dkey(), exit:'23:30', manual:null}; return otHours(o) === 2.5 || otHours(o); });
+  t('overtime manual', () => { const o = {driverId:'d1', date:dkey(), exit:'23:30', manual:4}; return otHours(o) === 4 || otHours(o); });
+  t('add overtime', () => { const n = S.overtime.length; otForm(); document.querySelector('#f_exit').value = '00:00'; A.saveOt(''); return S.overtime.length === n+1 || S.overtime.length; });
+  t('reports numbers', () => { location.hash = '#/reports'; render(); const html = document.querySelector('#app').innerHTML; return html.indexOf('مشاوير اليوم على الساعات') > 0 || 'no chart'; });
+  t('persist roundtrip', () => { const raw = localStorage.getItem(KEY); return (raw && JSON.parse(raw).cars.length === S.cars.length) || 'no storage'; });
+  t('reload keeps data', () => { const n = S.cars.length; const back = load(); return back.cars.length === n || back.cars.length; });
+  t('sites add', () => { const n = S.sites.length; siteForm(); document.querySelector('#f_site').value = 'موقع تست'; A.addSite(); return S.sites.length === n+1 || S.sites.length; });
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = out.join('\n');
+  document.body.appendChild(pre);
+  document.title = out.filter(l => l.indexOf('OK') !== 0).length + ' failures';
+}
+if(location.search.indexOf('selftest') >= 0){ setTimeout(selfTest, 60); }
+
+/* ================= cloud state ================= */
+const CLOUD = {mode:'local', reason:'not-started', email:''};
+let CLOUD_MSG = 'البيانات على الموبايل';
+function cloudMsg(reason){
+  return ({'no-config':'مفيش إعدادات سيرفر', 'no-lib':'مكتبة الاتصال مش محمّلة', 'no-session':'مش مسجّل دخول',
+    'no-tables':'الجداول لسه مش متعملة', 'not-member':'الحساب مش مضاف كعضو', 'denied':'الصلاحيات مش مظبوطة',
+    'read-failed':'مش قادر يقرأ من السيرفر', 'connect-failed':'مش قادر يوصل للسيرفر'}[reason]) || 'البيانات على الموبايل';
+}
+async function bootCloud(){
+  if(!window.FleetCloud) return;
+  let r = null;
+  try { r = await FleetCloud.init(); } catch(e){ r = {mode:'local', reason:'connect-failed'}; }
+  CLOUD.mode = r.mode || 'local'; CLOUD.reason = r.reason || ''; CLOUD.email = (r.user && r.user.email) || '';
+  CLOUD_MSG = CLOUD.mode === 'cloud' ? 'متصل بالسيرفر' : cloudMsg(CLOUD.reason);
+  if(CLOUD.mode === 'cloud' && r.data){
+    S = Object.assign({}, S, r.data);
+    if(!S.settings) S.settings = load().settings;
+  }
+  FleetCloud.onRemote = data => { S = Object.assign({}, S, data); render(); };
+  render();
+}
+function cloudSheet(){
+  const on = CLOUD.mode === 'cloud';
+  sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>الاتصال بالسيرفر</h3>
+    <div class="pick" style="margin-bottom:12px"><div class="ic">${I.wifi}</div>
+      <div style="flex:1"><div class="t1">${on ? 'متصل' : 'مش متصل'}</div><div class="t2s">${esc(on ? (CLOUD.email || '') : CLOUD_MSG)}</div></div></div>
+    ${on ? `<button class="btn ghost" onclick="A.cloudOut()">تسجيل خروج من السيرفر</button>`
+      : `<div class="field"><label>الإيميل</label><input id="c_email" type="email" inputmode="email" placeholder="name@example.com" style="direction:ltr;text-align:left"></div>
+         <div class="field"><label>الباسورد</label><input id="c_pass" type="password" style="direction:ltr;text-align:left"></div>
+         <button class="btn primary" onclick="A.cloudIn()">${I.check} تسجيل الدخول</button>
+         <div class="hint" style="font-size:11.5px;color:var(--muted2);font-weight:600;margin-top:10px">${esc(CLOUD_MSG)} — لحد ما تدخل، التطبيق شغال على بيانات الموبايل.</div>`}`);
+}
+
+/* ================= init ================= */
+S = load();
+window.addEventListener('hashchange', render);
+if(!location.hash) history.replaceState(null, '', '#/home');
+render();
+setTimeout(bootCloud, 30);
+})();
