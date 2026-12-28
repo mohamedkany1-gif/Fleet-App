@@ -1,4 +1,4 @@
-/* عربيات الشغل — v1 */
+/* Fleet — v1 */
 (function(){
 'use strict';
 
@@ -46,10 +46,15 @@ const I = {
 };
 
 /* ================= store ================= */
-const KEY = 'fleet.v1';
+const IS_TEST = location.search.indexOf('selftest') >= 0;
+const KEY = IS_TEST ? 'fleet.selftest' : 'fleet.v2';
 let S = null;
 
-function seed(){
+function emptyState(){
+  return {cars:[], drivers:[], sites:[], trips:[], overtime:[],
+    settings:{otStart:'21:00', org:'', version:'1.0', me:{name:'', role:'', phone:''}}};
+}
+function demoData(){
   const drivers = [
     {id:'d1', name:'محمود سيد',   phone:'0100 123 4567'},
     {id:'d2', name:'أحمد فتحي',   phone:'0100 123 4568'},
@@ -106,7 +111,7 @@ function seed(){
 }
 function load(){
   try { const raw = localStorage.getItem(KEY); if(raw){ const o = JSON.parse(raw); if(o && o.cars) return o; } } catch(e){}
-  const s = seed();
+  const s = emptyState();
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){}
   return s;
 }
@@ -584,8 +589,8 @@ function scrMe(){
   <div class="hdr"><div><h1>حسابي</h1><div class="sub">الإعدادات وربط أجهزة التتبع</div></div></div>
   <div class="card">
     <div class="me">
-      <div class="av">${esc(initial(me.name))}<span class="dot"></span></div>
-      <div><div class="nm">${esc(me.name)}</div><div class="rl">${esc(me.role)} · ${esc(me.phone)}</div></div>
+      <div class="av">${esc(initial(me.name) || '؟')}<span class="dot"></span></div>
+      <div><div class="nm">${esc(me.name || 'المستخدم')}</div><div class="rl">${esc([me.role, me.phone].filter(Boolean).join(' · ') || (CLOUD.email || 'مفيش بيانات حساب'))}</div></div>
       <span class="on-chip" onclick="A.cloudSheet()">${CLOUD.mode === 'cloud' ? 'متصل' : 'على الموبايل'}</span>
     </div>
   </div>
@@ -779,7 +784,7 @@ function backup(){
 }
 function about(){
   sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>عن البرنامج</h3>
-    <div class="pick" style="margin-bottom:10px"><div class="ic">${I.car}</div><div style="flex:1"><div class="t1">عربيات الشغل</div><div class="t2s">الإصدار ${S.settings.version} · معاينة</div></div></div>
+    <div class="pick" style="margin-bottom:10px"><div class="ic">${I.car}</div><div style="flex:1"><div class="t1">Fleet</div><div class="t2s">الإصدار ${S.settings.version} · معاينة</div></div></div>
     <div class="note">${I.file}<div>النسخة دي معاينة ببيانات تجريبية على الموبايل. الربط بقاعدة بيانات مخزني (الأذون لحظيًا) بيتوصل في النسخة اللي بتترفع على GitHub.</div></div>`);
 }
 
@@ -969,6 +974,9 @@ window.A = A;
 
 /* ================= self test (?selftest=1) ================= */
 function selfTest(){
+  try { localStorage.removeItem(KEY); } catch(e){}
+  S = demoData();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
   const out = [];
   const t = (name, fn) => { try { const r = fn(); out.push((r === true ? 'OK   ' : 'FAIL ') + name + (r === true ? '' : ' :: ' + r)); } catch(e){ out.push('ERR  ' + name + ' :: ' + e.message); } };
   t('routes render', () => { ['#/home','#/trips','#/cars','#/car/c1','#/new','#/track','#/overtime','#/me','#/reports'].forEach(h => { location.hash = h; render(); if(!document.querySelector('#app').innerHTML.length) throw new Error('empty ' + h); }); return true; });
