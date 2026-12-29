@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.0      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.2      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -44,7 +44,7 @@ jobs:
         run: |
           F=$(ls .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | head -1)
           V=$(sed -n '1,6p' "$F" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-          if [ -z "$V" ]; then V="1.0.0"; fi
+          if [ -z "$V" ]; then V="1.0.2"; fi
           C=$(echo "$V" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
           echo "رقم النسخة: $V (code $C)"
           echo "name=$V" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
           plugins { id 'com.android.application' version '8.5.2' }
 
           def vCode = (project.findProperty("vCode") ?: "1").toInteger()
-          def vName = (project.findProperty("vName") ?: "1.0.0")
+          def vName = (project.findProperty("vName") ?: "1.0.2")
 
           android {
             namespace 'com.fleet.cars'
@@ -145,7 +145,7 @@ jobs:
           <resources>
             <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
               <item name="android:windowBackground">#0B1B33</item>
-              <item name="android:statusBarColor">#0B1B33</item>
+              <item name="android:statusBarColor">#F4F6FA</item>
               <item name="android:navigationBarColor">#0B1B33</item>
             </style>
           </resources>
@@ -339,6 +339,9 @@ jobs:
                   });
 
                   web.clearCache(true);
+                  if (Build.VERSION.SDK_INT >= 23) {
+                      getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                  }
                   setContentView(web);
                   web.loadUrl(START_URL);
               }
