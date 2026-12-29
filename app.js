@@ -893,38 +893,63 @@ const A = {
     const msg = (t, cls) => { const el = $('#gpsMsg'); if(!el) return; el.textContent = t; el.className = 'gps-msg ' + (cls||''); el.style.display = 'block'; };
     const btn = $('#gpsBtn');
     const setBtn = (txt, off) => { if(btn){ btn.textContent = txt; btn.disabled = !!off; } };
-    if(!navigator.geolocation){ setBtn('استخدم مكاني الحالي', false); return msg('الموبايل ده مش بيدعم تحديد الموقع — حدد المكان بإيدك من الخريطة.', 'warn'); }
+    const idle = () => setBtn('استخدم مكاني الحالي', false);
+    if(!navigator.geolocation){ idle(); return msg('الموبايل ده مش بيدعم تحديد الموقع — حدد المكان بإيدك من الخريطة.', 'warn'); }
     const blocked = 'اللوكيشن مقفول للتطبيق. افتح إعدادات الموبايل ← التطبيقات ← Fleet ← الأذونات ← الموقع، واسمح له، وبعدها جرّب تاني. وتقدر تحدد المكان بإيدك من غير لوكيشن.';
     if(navigator.permissions && navigator.permissions.query){
       navigator.permissions.query({name:'geolocation'}).then(st => {
-        if(st && st.state === 'denied'){ setBtn('استخدم مكاني الحالي', false); msg(blocked, 'warn'); }
+        if(st && st.state === 'denied'){ idle(); msg(blocked, 'warn'); }
       }).catch(() => {});
     }
-    setBtn('بحدد مكانك…', true);
-    msg('بندوّر على مكانك… لو الموبايل سألك عن الإذن اضغط «سماح».', '');
-    navigator.geolocation.getCurrentPosition(pos => {
-      setBtn('استخدم مكاني الحالي', false);
-      if(!activeMap){ return msg('الخريطة لسه بتحمّل — استنى ثانية وجرّب تاني.', 'warn'); }
+    /* حارس وقت: لو الموبايل ما ناداش أي callback خالص (بيحصل في WebView)،
+       الزرار ميفضلش واقف على «بحدد مكانك…» للأبد — لازم تطلع رسالة في الآخر. */
+    let settled = false, guard = null;
+    const finish = () => { settled = true; if(guard) clearTimeout(guard); idle(); };
+    guard = setTimeout(() => {
+      if(settled) return;
+      settled = true;
+      idle();
+      msg('الموبايل ما ردّش على طلب الموقع. اتأكد إن اللوكيشن مفتوح من الشريط العلوي للموبايل، وجرّب تاني — أو حدد المكان بإيدك من الخريطة.', 'warn');
+    }, 30000);
+
+    const ok = pos => {
+      if(settled) return;
+      finish();
       const lat = pos.coords.latitude, lng = pos.coords.longitude;
-      const fx = pinFix = {lat, lng};
-      centerOnFix(activeMap, lat, lng, 17);
-      const L = window.L;
-      if(!myDot){ myDot = L.circleMarker([lat, lng], {radius:7, color:'#fff', weight:3, fillColor:'#1D7AF3', fillOpacity:1, interactive:false}).addTo(activeMap); }
-      else { myDot.setLatLng([lat, lng]); }
       const acc = Math.round(pos.coords.accuracy || 0);
+      pinFix = {lat, lng};
+      if(activeMap){
+        const L = window.L;
+        centerOnFix(activeMap, lat, lng, 17);
+        if(!myDot){ myDot = L.circleMarker([lat, lng], {radius:7, color:'#fff', weight:3, fillColor:'#1D7AF3', fillOpacity:1, interactive:false}).addTo(activeMap); }
+        else { myDot.setLatLng([lat, lng]); }
+      }
       /* رسالة قصيرة سطر واحد: لو طالت بتدفع الشيت لفوق ويغطي العلامة اللي في النص */
       msg('تم تحديد مكانك' + (acc ? ' (دقة ' + acc + ' متر)' : '') + ' — دوس «تأكيد المكان».', 'ok');
+      if(!activeMap) return;
       setTimeout(() => {
-        if(!activeMap || pinFix !== fx) return;
+        if(!activeMap) return;
         activeMap.invalidateSize({pan:false});
         centerOnFix(activeMap, lat, lng, 17);
       }, 60);
-    }, err => {
-      setBtn('استخدم مكاني الحالي', false);
-      if(err && err.code === 1) msg(blocked, 'warn');
-      else if(err && err.code === 2) msg('مش قادر أوصل للوكيشن — اتأكد إن اللوكيشن مفتوح من الشريط العلوي للموبايل، وجرّب تاني. أو حدد المكان بإيدك.', 'warn');
-      else msg('خد وقت أطول من المسموح. جرّب تاني، أو حدد المكان بإيدك من الخريطة.', 'warn');
-    }, {enableHighAccuracy:true, timeout:12000, maximumAge:0});
+    };
+    /* خطوتين: الأول دقة عالية ومهلة قصيرة (زي ما الموبايل بيطلب)، ولو فشلت
+       بنجرّب دقة عادية بمهلة أطول — دي اللي بتنجح جوه المباني وفي الأماكن المغطاة. */
+    const second = err => {
+      if(settled) return;
+      if(err && err.code === 1){ finish(); return msg(blocked, 'warn'); }
+      msg('بندوّر على مكانك بطريقة تانية… استنى شوية.', '');
+      navigator.geolocation.getCurrentPosition(ok, e2 => {
+        if(settled) return;
+        finish();
+        if(e2 && e2.code === 1) msg(blocked, 'warn');
+        else if(e2 && e2.code === 2) msg('مش قادر أوصل للوكيشن — اتأكد إن اللوكيشن مفتوح من الشريط العلوي للموبايل، وجرّب تاني. أو حدد المكان بإيدك.', 'warn');
+        else msg('الموبايل خد وقت أطول من المسموح في تحديد المكان. جرّب تاني، أو حدد المكان بإيدك من الخريطة.', 'warn');
+      }, {enableHighAccuracy:false, timeout:15000, maximumAge:60000});
+    };
+    setBtn('بحدد مكانك…', true);
+    msg('بندوّر على مكانك… لو الموبايل سألك عن الإذن اضغط «سماح».', '');
+    navigator.geolocation.getCurrentPosition(ok, second, {enableHighAccuracy:true, timeout:9000, maximumAge:0});
   },
   back(){ history.back(); },
 
@@ -1156,6 +1181,31 @@ function loadLeaflet(){
   });
   return _leaf;
 }
+let _ml = null;
+/* الخريطة الداكنة بتترسم بملفات vector من OpenFreeMap (مجاني ومن غير مفتاح) عن طريق
+   maplibre — بنحمّله من CDN بنسخة مثبّتة عشان مفيش ملف كبير يتنسخ باليد.
+   لو مش راضي يتحمل، بنكمل ببلاطات Esri الداكنة. */
+const ML_VER = '4.7.1';
+const ML_JS = 'https://cdn.jsdelivr.net/npm/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js';
+const ML_CSS = 'https://cdn.jsdelivr.net/npm/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css';
+function loadMaplibre(){
+  if(window.maplibregl) return Promise.resolve(true);
+  if(_ml) return _ml;
+  _ml = new Promise(res => {
+    let done = false;
+    const fin = v => { if(!done){ done = true; res(v); } };
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = ML_CSS;
+    document.head.appendChild(css);
+    const sc = document.createElement('script');
+    sc.src = ML_JS; sc.async = true;
+    sc.onload = () => fin(!!window.maplibregl);
+    sc.onerror = () => fin(false);
+    setTimeout(() => fin(!!window.maplibregl), 8000);
+    document.head.appendChild(sc);
+  });
+  return _ml;
+}
 function pinsOf(){
   if(!S.pins) S.pins = {sb:null, sites:{}};
   if(!S.pins.sites) S.pins.sites = {};
@@ -1183,16 +1233,138 @@ function distKm(a, b){
   const h = Math.sin(dLa/2)**2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLo/2)**2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-/* بلاطات الخريطة: صور جوية Esri + أسماء الشوارع والأماكن فوقها (D2) — مجانية ومن غير مفتاح */
-const MAP_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const MAP_ROAD = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
-const MAP_NAMES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
-const MAP_ATTR = 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, GIS User Community';
+/* بلاطات الخريطة: صور جوية Esri + أسماء الشوارع والأماكن فوقها (D2) — مجانية ومن غير مفتاح.
+   MAP_MIN = أقل تكبير مسموح (لازم يفضل ١١ عشان المسافات الطويلة تبان كاملة).
+   الخريطة بتفتح على ١٣ — تحت كده الصورة الجوية في الدلتا بتبقى بلوكات كبيرة باهتة
+   وبتشبه خريطة شوارع، وده كان سبب إن الخريطة تطلع «مش صور جوية». */
+const MAP_MIN = 11;
+const MAP_HOME = [30.0444, 31.2357];
+/* خريطة داكنة زي أوبر: Esri Canvas/Dark Gray — مجانية ومن غير مفتاح.
+   أسماء الأماكن والشوارع مش من بلاطات الخريطة (البلاطات بتحط خطها العربي التخين
+   وبتحط أيقونات مواصلات)، بنرسمها إحنا من بيانات OpenStreetMap بخط إنجليزي رفيع. */
+const MAP_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const MAP_ATTR = '© OpenStreetMap contributors · OpenFreeMap';
+function box(map){ return map.getContainer(); }
+const MAP_ATTR_ESRI = 'Tiles © Esri — © OpenStreetMap contributors';
 function mapTiles(map){
   const L = window.L;
-  L.tileLayer(MAP_IMG, {maxZoom: 19, attribution: MAP_ATTR}).addTo(map);
-  L.tileLayer(MAP_ROAD, {maxZoom: 19}).addTo(map);
-  L.tileLayer(MAP_NAMES, {maxZoom: 19}).addTo(map);
+  try{ map.attributionControl.setPrefix(false); }catch(e){}
+  const el = box(map);
+  /* بنفتح الخريطة فورًا ببلاطات Esri الداكنة (خطة بديلة دائمة)،
+     ولما خريطة الـvector تتحمل بنستبدلها في نفس المكان. لو الـCDN مش متاح
+     على تليفونه، الخريطة بتفضل شغالة بالبلاطات دي. */
+  el.classList.add('mapraster');
+  const tile = L.tileLayer(MAP_BASE, {minZoom: MAP_MIN, maxZoom: 19, maxNativeZoom: 14, attribution: MAP_ATTR_ESRI}).addTo(map);
+  mapLabels(map);
+  loadMaplibre().then(ok => {
+    if(!ok || !window.MAP_STYLE || !el.isConnected) return;
+    try{
+      if(el.querySelector('.gmap-layer')) return;
+      const g = document.createElement('div');
+      g.className = 'gmap-layer';
+      el.insertBefore(g, el.firstChild);
+      const c = map.getCenter();
+      const gl = new maplibregl.Map({container: g, style: window.MAP_STYLE,
+        center: [c.lng, c.lat], zoom: map.getZoom() - 1, interactive: false,
+        attributionControl: false, preserveDrawingBuffer: true});
+      window.__glm = gl;
+      el.classList.add('has-gl');
+      el.classList.remove('mapraster');
+      try{ map.removeLayer(tile); }catch(e){}
+      try{ map.attributionControl.removeAttribution(MAP_ATTR_ESRI); map.attributionControl.addAttribution(MAP_ATTR); }catch(e){}
+      const sync = () => { try{
+        const cc = map.getCenter();
+        gl.jumpTo({center: [cc.lng, cc.lat], zoom: map.getZoom() - 1});
+      }catch(e){} };
+      map.on('move zoom moveend zoomend resize', sync);
+      const rs = () => { try{ gl.resize(); }catch(e){} };
+      setTimeout(rs, 250); setTimeout(rs, 900); setTimeout(rs, 1800);
+    }catch(e){}
+  });
+}
+/* ===== أسماء الخريطة: إنجليزي، خط رفيع، المقاطعات CAPS ومسافات بين الحروف ===== */
+let routePts = [];
+const LBL_ABBR = [[/\s+Street\b/g,' St'],[/\s+Road\b/g,' Rd'],[/\s+Avenue\b/g,' Ave'],
+                  [/\s+Boulevard\b/g,' Blvd'],[/\s+Square\b/g,' Sq'],[/\s+Bridge\b/g,' Br']];
+function lblAbbr(n){ let s = n; for(const [re,to] of LBL_ABBR) s = s.replace(re, to); return s; }
+function mapLabels(map){
+  const box = map.getContainer();
+  /* لو الخريطة اتعملت تاني على نفس العنصر، نشيل طبقة الأسماء القديمة الأول */
+  box.querySelectorAll('.maplbl-pane').forEach(n => n.remove());
+  const pane = document.createElement('div');
+  pane.className = 'maplbl-pane';
+  box.appendChild(pane);
+  try{ map.on('unload', () => { try{ pane.remove(); }catch(e){} }); }catch(e){}
+  const draw = () => {
+    const W = box.clientWidth, H = box.clientHeight;
+    if(!W || !H) return;
+    pane.innerHTML = '';
+    const rows = window.MAP_LABELS || [];
+    if(!rows.length) return;
+    const z = map.getZoom();
+    const boxRect = box.getBoundingClientRect();
+    const obst = [];
+    document.querySelectorAll('.mapscreen .map-top, .mapscreen .map-sheet, .mapscreen .pin-cross, .mapscreen .map-chips .mchip')
+      .forEach(el => { const r = el.getBoundingClientRect(); if(r.width && r.height) obst.push([r.left, r.top, r.right, r.bottom]); });
+    const seg = (routePts.length === 2) ? routePts.map(p => map.latLngToContainerPoint(p)) : null;
+    const distSeg = (x, y) => {
+      if(!seg) return 999;
+      const A = seg[0], B = seg[1], vx = B.x - A.x, vy = B.y - A.y, wx = x - A.x, wy = y - A.y;
+      const LL = vx * vx + vy * vy, t = LL ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / LL)) : 0;
+      return Math.hypot(x - (A.x + t * vx), y - (A.y + t * vy));
+    };
+    const minCity = z < 12 ? [150, 46] : [130, 40];
+    const minDist = z < 12 ? [150, 44] : [104, 32];
+    const minSt = z >= 16 ? [104, 22] : [118, 26];
+    const maxSt = z >= 16 ? 18 : (z >= 14 ? 10 : 0);
+    const bounds = map.getBounds().pad(0.02);
+    const placed = [];
+    let stCount = 0;
+    const fits = (x, y, dx, dy) => {
+      for(const q of placed){ if(Math.abs(q[0] - x) < dx && Math.abs(q[1] - y) < dy) return false; }
+      return true;
+    };
+    const blocked = (x, y) => {
+      for(const o of obst){
+        const ox = x + boxRect.left, oy = y + boxRect.top;
+        if(ox > o[0] - 10 && ox < o[2] + 10 && oy > o[1] - 8 && oy < o[3] + 8) return true;
+      }
+      return false;
+    };
+    const add = (row, cls, dx, dy) => {
+      if(!bounds.contains([row[0], row[1]])) return false;
+      const p = map.latLngToContainerPoint([row[0], row[1]]);
+      if(p.x < 22 || p.x > W - 22 || p.y < 16 || p.y > H - 14) return false;
+      if(distSeg(p.x, p.y) < 22) return false;
+      if(blocked(p.x, p.y)) return false;
+      if(!fits(p.x, p.y, dx, dy)) return false;
+      const d = document.createElement('div');
+      d.className = 'maplbl ' + cls;
+      d.textContent = (cls === 's') ? lblAbbr(row[2]) : row[2].toUpperCase();
+      d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
+      pane.appendChild(d);
+      const r = d.getBoundingClientRect();
+      const rel = { l: r.left - boxRect.left, t: r.top - boxRect.top, r: r.right - boxRect.left, b: r.bottom - boxRect.top };
+      if(rel.l < 6 || rel.r > W - 6){ d.remove(); return false; }
+      for(const o of obst){
+        const ol = o[0] - boxRect.left, ot = o[1] - boxRect.top, orr = o[2] - boxRect.left, ob = o[3] - boxRect.top;
+        if(rel.r > ol - 6 && rel.l < orr + 6 && rel.b > ot - 4 && rel.t < ob + 4){ d.remove(); return false; }
+      }
+      placed.push([p.x, p.y]);
+      return true;
+    };
+    let total = 0;
+    for(const row of rows){
+      if(total >= 30) break;
+      if(/^parcel\b/i.test(row[2])) continue;
+      const k = row[3];
+      if(k === 0){ if(add(row, 'c', minCity[0], minCity[1])) total++; }
+      else if(k === 1){ if(add(row, 'd', minDist[0], minDist[1])) total++; }
+      else { if(stCount < maxSt && add(row, 's', minSt[0], minSt[1])){ stCount++; total++; } }
+    }
+  };
+  map.on('moveend zoomend resize', draw);
+  draw();
 }
 function mapPinIcon(cls, glyph, cap){
   /* الدبوس 34×34 — مش هيشيل اسم زي «Sigma Base»، فبنحط رمز صغير جوه الدبوس
@@ -1221,6 +1393,10 @@ function scrMap(tripId){
   return `<div class="mapscreen">
     <div id="fmap"></div>
     ${back}
+    ${ready ? `<div class="map-chips">
+      <div class="mchip dest" onclick="A.tripSheet('${t.id}')"><div class="c-min"><b>${km.toFixed(1)}</b>كم</div><div class="c-txt">${esc(pinTitle(key))}</div><i class="c-chev">›</i></div>
+      <div class="mchip orig"><div class="c-txt">${SB_NAME}</div></div>
+    </div>` : ''}
     <div class="map-sheet">
       <div class="grab"></div>
       <div class="ot-row">
@@ -1278,7 +1454,7 @@ function centerOnFix(map, lat, lng, zoom){
 function killMap(){
   mapSeq++;
   if(activeMap){ try{ activeMap.remove(); }catch(e){} activeMap = null; }
-  myDot = null; mapRefit = null; pinFix = null;
+  myDot = null; mapRefit = null; pinFix = null; routePts = [];
 }
 /* ============ الشيت اللي بيتسحب (الخريطة الكاملة) ============ */
 let sheetDrag = null, attrResizeHooked = false, attrRO = null;
@@ -1365,18 +1541,19 @@ function drawTripMap(tripId){
   if(!t || !el) return;
   killMap();
   const seq = mapSeq;
-  loadLeaflet().then(ok => {
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => {
     if(seq !== mapSeq || !document.body.contains(el)) return;
     if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
     const L = window.L;
     const key = tripPinKey(t), a = pinFor('sb'), b = pinFor(key);
-    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, attributionControl:true}).setView([30.0444, 31.2357], 11);
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, attributionControl:true, minZoom: MAP_MIN}).setView(MAP_HOME, 13);
     activeMap = map; mapTiles(map);
     const pts = [];
     if(a){ L.marker([a.lat, a.lng], {icon: mapPinIcon('navy','<i class="ring"></i>', SB_NAME)}).addTo(map); pts.push([a.lat,a.lng]); }
     if(b){ L.marker([b.lat, b.lng], {icon: mapPinIcon('teal', '<i class="dotw"></i>')}).addTo(map); pts.push([b.lat,b.lng]); }
     if(pts.length === 2){
-      L.polyline(pts, {color:'#0B1B33', weight:4, opacity:.85, dashArray:'2 10', lineCap:'round'}).addTo(map);
+      routePts = pts;
+      L.polyline(pts, {color:'#FFFFFF', weight:7, opacity:1, lineCap:'round', lineJoin:'round'}).addTo(map);
     }
     const fit = () => {
       if(seq !== mapSeq || !activeMap) return;
@@ -1393,9 +1570,9 @@ function drawTripMap(tripId){
       if(pts.length === 2){
         map.fitBounds(pts, {paddingTopLeft:[45,130], paddingBottomRight:[45,330], maxZoom:15, animate:false});
       } else if(pts.length === 1){
-        map.setView(pts[0], 13);
+        map.setView(pts[0], 14);
       } else {
-        map.setView([30.0444, 31.2357], 11);
+        map.setView(MAP_HOME, 13);
       }
     };
     setTimeout(settle, 260);
@@ -1407,20 +1584,20 @@ function drawPinMap(key){
   if(!el) return;
   killMap();
   const seq = mapSeq;
-  loadLeaflet().then(ok => {
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => {
     if(seq !== mapSeq || !document.body.contains(el)) return;
     if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
     const L = window.L;
     const cur = pinFor(key);
     const start = cur ? [cur.lat, cur.lng] : [30.0444, 31.2357];
-    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false}).setView(start, cur ? 15 : 11);
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, minZoom: MAP_MIN}).setView(start, cur ? 15 : 13);
     activeMap = map;
     mapTiles(map);
     const settlePin = () => {
       if(seq !== mapSeq) return;
       map.invalidateSize({pan:false});
       if(pinFix) centerOnFix(map, pinFix.lat, pinFix.lng, 17);
-      else map.setView(start, cur ? 15 : 11, {animate:false});
+      else map.setView(start, cur ? 15 : 13, {animate:false});
     };
     setTimeout(settlePin, 260);
     setTimeout(settlePin, 760);

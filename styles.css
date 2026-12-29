@@ -973,7 +973,7 @@ body.has-savebar{padding-bottom:170px}
 /* سطر حقوق الخريطة: فوق الشيت على طول، صغير وشبه شفاف (شرط مزوّد البلاطات) */
 .mapscreen .leaflet-bottom.leaflet-right{bottom:var(--attr-b,320px);transition:bottom .26s cubic-bezier(.2,.8,.2,1)}
 .mapscreen.dragging-sheet .leaflet-bottom.leaflet-right{transition:none}
-.mapscreen .leaflet-control-attribution{font-size:9.5px;line-height:1.55;padding:2px 7px;border-radius:8px;background:rgba(255,255,255,.72);color:#0E2237;box-shadow:0 2px 8px rgba(14,34,55,.14);max-width:calc(100vw - 26px);white-space:normal;text-align:right}
+.mapscreen .leaflet-control-attribution{font-size:8.5px;line-height:1.35;padding:2px 7px;border-radius:8px;background:rgba(255,255,255,.72);color:#0E2237;box-shadow:0 2px 8px rgba(14,34,55,.14);max-width:none;white-space:nowrap;text-align:right;direction:ltr;unicode-bidi:isolate}
 .mapscreen .leaflet-control-attribution a{color:#0E2237;text-decoration:none;font-weight:700}
 .gps-msg{margin-top:9px;font-size:12px;font-weight:700;line-height:1.75;border-radius:14px;padding:9px 12px}
 .gps-msg.ok{background:rgba(47,191,168,.12);color:#12776A}
@@ -1006,7 +1006,7 @@ body.has-savebar{padding-bottom:170px}
 .pin-cross .head svg{width:22px;height:22px}
 .pin-cross .sh{width:30px;height:8px;border-radius:50%;background:rgba(14,34,55,.18);filter:blur(3px);margin-top:1px}
 .leaflet-container{font-family:'Cairo',sans-serif}
-.leaflet-control-attribution{font-size:9px!important}
+.leaflet-control-attribution{font-size:8.5px!important;white-space:nowrap!important}
 
 /* ================= login (design 2: hero + white card) =================
    الشاشة دي كحلي بس — مفيش أي لمسة فيروزية فيها */
@@ -1048,3 +1048,60 @@ body.login-mode #dock{display:none}
 .lg-note{font-size:11.5px;font-weight:600;text-align:center;color:var(--muted2);margin-top:16px}
 .lg-foot{text-align:center;font-size:12px;font-weight:700;color:var(--muted);margin-top:22px;padding:0 18px}
 .lg-foot b{color:var(--ink)}
+
+
+/* ================= الخريطة الداكنة (شاشتي الخريطة بس: خريطة المشوار + تحديد المكان) =================
+   الأساس Esri Canvas/Dark Gray + فلتر واحد بيوديه للنبيتي المسودّي.
+   الأسماء بتترسم في التطبيق (maplbl) — مش جاية من البلاطات. */
+.mapscreen{background:#0B0D10}
+/* الفلتر على البلاطات الداكنة وقت الخطة البديلة بس — الـ vector ألوانه متظبطة من الستايل */
+.mapscreen .mapraster .leaflet-tile-pane{filter:sepia(.60) hue-rotate(175deg) saturate(1.15) brightness(1.16) contrast(1.05)}
+.mapscreen .gmap-layer{position:absolute;inset:0;z-index:0;pointer-events:none}
+.mapscreen #fmap.has-gl, .mapscreen #fmap.has-gl .leaflet-container{background:transparent}
+.maplbl-pane{position:absolute;inset:0;z-index:450;pointer-events:none;overflow:hidden}
+.maplbl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;
+  font-family:'Helvetica Neue',Arial,Roboto,sans-serif;
+  text-shadow:0 1px 4px rgba(0,0,0,.85),0 0 10px rgba(0,0,0,.45)}
+.maplbl.c{font-size:11px;font-weight:600;letter-spacing:.16em;color:rgba(255,255,255,.78)}
+.maplbl.d{font-size:10px;font-weight:500;letter-spacing:.11em;color:rgba(255,255,255,.68)}
+.maplbl.s{font-size:9.5px;font-weight:400;letter-spacing:.015em;color:rgba(255,255,255,.5)}
+.mapscreen .map-top .mtitle{background:#0D1014;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.mapscreen .map-top .mtitle b{color:#fff}
+.mapscreen .map-top .mtitle span{color:#9AA4B2}
+.mapscreen .map-top .mib{background:#0D1014;color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.mapscreen .map-sheet{background:#0B0D10;box-shadow:0 -14px 40px rgba(0,0,0,.55)}
+.mapscreen .map-sheet .grab::before{background:#2A3038}
+.mapscreen .map-sheet h3{color:#fff}
+.mapscreen .map-sheet .hint{color:#9AA4B2}
+.mapscreen .ot-nm{color:#fff}
+.mapscreen .ot-sub{color:#9AA4B2}
+.mapscreen .route-row{background:#15181D}
+.mapscreen .route-row b{color:#fff}
+.mapscreen .route-row span{color:#8C97A6}
+.mapscreen .rline{background:repeating-linear-gradient(90deg,#39414D 0 6px,transparent 6px 12px)}
+.mapscreen .map-meta>div{background:#15181D}
+.mapscreen .map-meta b{color:#fff}
+.mapscreen .map-meta span{color:#8C97A6}
+.mapscreen .map-warn{background:#241B0C;color:#E8B75E}
+.mapscreen .map-sheet .btn.primary{background:#EDEFF2;color:#0B0D10}
+.mapscreen .map-sheet .btn.ghost{background:#1A1E24;color:#E6E9EE}
+.mapscreen .gps-msg.ok{background:rgba(47,191,168,.14);color:#5FD8C4}
+.mapscreen .gps-msg.warn{background:rgba(214,158,46,.16);color:#E8B75E}
+.mapscreen .pin-cross .head{background:#fff;color:#0B1220;box-shadow:0 10px 26px rgba(0,0,0,.5)}
+.mapscreen .pin-cross .sh{background:rgba(0,0,0,.5)}
+.mapscreen .mp-pin.navy{background:#fff;color:#0B1220}
+.mapscreen .mp-pin.navy .ring{border-color:#0B1220}
+.mapscreen .mp-cap{background:#0B0D10;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.mapscreen .leaflet-control-attribution{background:rgba(10,12,15,.72);color:#C8CFDA;box-shadow:none}
+.mapscreen .leaflet-control-attribution a{color:#C8CFDA}
+.mapscreen .map-null{color:#9AA4B2}
+/* كروت عايمة على الخريطة (اسم الوجهة + المسافة) */
+.map-chips{position:absolute;inset:0;z-index:5;pointer-events:none}
+.map-chips .mchip{position:absolute;display:flex;align-items:center;gap:9px;background:#0A0C0F;color:#fff;
+  border-radius:14px;padding:9px 12px;box-shadow:0 12px 30px rgba(0,0,0,.5);font-family:'Cairo',sans-serif}
+.map-chips .mchip.dest{top:92px;right:14px;pointer-events:auto;cursor:pointer}
+.map-chips .mchip.orig{top:196px;left:14px}
+.map-chips .c-min{font-size:10.5px;color:#B9C1CC;font-weight:700;line-height:1.15;text-align:center;min-width:32px}
+.map-chips .c-min b{display:block;font-size:14px;color:#fff}
+.map-chips .c-txt{font-size:13.5px;font-weight:800;color:#fff;line-height:1.25;max-width:150px}
+.map-chips .c-chev{font-style:normal;color:#fff;opacity:.9;font-size:15px;font-weight:800;margin-inline-start:6px}

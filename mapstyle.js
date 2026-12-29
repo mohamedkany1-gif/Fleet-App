@@ -1,0 +1,42 @@
+/* ستايل الخريطة الداكنة — OpenMapTiles من OpenFreeMap (مجاني ومن غير مفتاح).
+   مفيش أي طبقة أسماء هنا: الأسماء بتترسم في التطبيق (maplbl) بالإنجليزي. */
+window.MAP_STYLE = {
+  version: 8,
+  sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
+      attribution: '© OpenStreetMap contributors · OpenFreeMap' } },
+  layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#59677A' } },
+    { id: 'landuse', type: 'fill', source: 'omt', 'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['residential','commercial','industrial','cemetery','school','hospital']]],
+      paint: { 'fill-color': '#5B6A7D' } },
+    { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park',
+      paint: { 'fill-color': '#526172', 'fill-opacity': 0.75 } },
+    { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water',
+      paint: { 'fill-color': '#A9B9CB' } },
+    { id: 'waterway', type: 'line', source: 'omt', 'source-layer': 'waterway',
+      paint: { 'line-color': '#A9B9CB', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 4] } },
+    { id: 'road-minor', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['minor','service','track']]],
+      minzoom: 13,
+      paint: { 'line-color': '#66748A', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 2.4, 18, 5] } },
+    { id: 'road-tertiary', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['tertiary']]],
+      minzoom: 11,
+      paint: { 'line-color': '#6E7C92', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1.8, 17, 4.5] } },
+    { id: 'road-secondary', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['secondary']]],
+      minzoom: 9,
+      paint: { 'line-color': '#79879D', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 13, 2, 17, 5.5] } },
+    { id: 'road-primary', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['primary','trunk']]],
+      minzoom: 7,
+      paint: { 'line-color': '#8492A7', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.7, 12, 2.2, 16, 6] } },
+    { id: 'road-motorway', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['motorway']]],
+      minzoom: 6,
+      paint: { 'line-color': '#8E9CB1', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.8, 12, 2.6, 16, 6.5] } },
+    { id: 'boundary', type: 'line', source: 'omt', 'source-layer': 'boundary',
+      filter: ['in', ['get', 'admin_level'], ['literal', [2, 4]]],
+      paint: { 'line-color': '#4E5A6C', 'line-width': 1, 'line-dasharray': [3, 2] } }
+  ]
+};
