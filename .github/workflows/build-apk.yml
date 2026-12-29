@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.3      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.4      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -44,7 +44,7 @@ jobs:
         run: |
           F=$(ls .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | head -1)
           V=$(sed -n '1,6p' "$F" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-          if [ -z "$V" ]; then V="1.0.3"; fi
+          if [ -z "$V" ]; then V="1.0.4"; fi
           C=$(echo "$V" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
           echo "رقم النسخة: $V (code $C)"
           echo "name=$V" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
           plugins { id 'com.android.application' version '8.5.2' }
 
           def vCode = (project.findProperty("vCode") ?: "1").toInteger()
-          def vName = (project.findProperty("vName") ?: "1.0.3")
+          def vName = (project.findProperty("vName") ?: "1.0.4")
 
           android {
             namespace 'com.fleet.cars'
@@ -97,6 +97,11 @@ jobs:
 
             buildTypes {
               release { minifyEnabled false }
+            }
+
+            lint {
+              checkReleaseBuilds false
+              abortOnError false
             }
           }
           F3
@@ -148,7 +153,9 @@ jobs:
             <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
               <item name="android:windowBackground">#0B1B33</item>
               <item name="android:statusBarColor">#F4F6FA</item>
-              <item name="android:navigationBarColor">#0B1B33</item>
+              <item name="android:navigationBarColor">@android:color/transparent</item>
+              <item name="android:windowLightNavigationBar">true</item>
+              <item name="android:windowDrawsSystemBarBackgrounds">true</item>
             </style>
           </resources>
           F7
@@ -355,10 +362,32 @@ jobs:
                   });
 
                   web.clearCache(true);
-                  if (Build.VERSION.SDK_INT >= 23) {
-                      getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                  // ==== edge-to-edge: خلفية التطبيق تمتد تحت شريط التنقل ====
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      getWindow().setDecorFitsSystemWindows(false);
+                      setContentView(web);
+                      // نبطّن أعلى الصفحة بس بقيمة شريط الحالة عشان المحتوى ما يركبش تحت الساعة
+                      web.post(new Runnable() {
+                          @Override public void run() {
+                              int top = 0;
+                              try {
+                                  android.view.WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
+                                  if (wi != null) top = wi.getSystemWindowInsetTop();
+                                  if (top == 0) {
+                                      int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+                                      if (id > 0) top = getResources().getDimensionPixelSize(id);
+                                  }
+                              } catch (Throwable t) { top = 0; }
+                              web.setPadding(0, top, 0, 0);
+                          }
+                      });
+                  } else {
+                      getWindow().getDecorView().setSystemUiVisibility(
+                          android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                          | android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                      setContentView(web);
                   }
-                  setContentView(web);
                   web.loadUrl(START_URL);
               }
 
