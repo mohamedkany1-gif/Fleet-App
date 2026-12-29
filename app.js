@@ -7,16 +7,26 @@ const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2,'0');
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = p => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ((p||'x') + Math.random().toString(36).slice(2,10));
-const dkey = d => { d = d||new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); };
-const shift = n => { const d = new Date(); d.setDate(d.getDate()+n); return dkey(d); };
+/* كل الأوقات والتواريخ بتوقيت القاهرة (توقيت الشركة) — عشان تليفون بمنطقة غلط
+   ما يزوّدش ساعات، ولأن يوم الشغل في مصر بيتقفل بتوقيت مصر. */
+const CAIRO_TZ = 'Africa/Cairo';
+const _cf = new Intl.DateTimeFormat('en-GB', {timeZone: CAIRO_TZ, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
+function cairoParts(d){
+  const o = {}; for(const p of _cf.formatToParts(d||new Date())) o[p.type] = p.value;
+  if(o.hour === '24') o.hour = '00';
+  return o;
+}
+const dkey = d => { const p = cairoParts(d); return p.year+'-'+p.month+'-'+p.day; };
+const shift = n => { const p = cairoParts(); const t = new Date(Date.UTC(+p.year, +p.month-1, +p.day)); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
 const ARD = ['الأحد','الاتنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const ARM = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-const arDate = d => { d = d||new Date(); return ARD[d.getDay()]+' '+d.getDate()+' '+ARM[d.getMonth()]; };
+const arDate = d => { const p = cairoParts(d); const wd = new Date(Date.UTC(+p.year, +p.month-1, +p.day)).getUTCDay(); return ARD[wd]+' '+Number(p.day)+' '+ARM[Number(p.month)-1]; };
 const t12 = t => { if(!t) return '—'; const a = String(t).split(':'); let h = Number(a[0]), m = Number(a[1]||0); const ap = h < 12 ? 'ص' : 'م'; let hh = h % 12; if(hh === 0) hh = 12; return hh+':'+pad(m)+' '+ap; };
-const nowT = () => { const d = new Date(); return pad(d.getHours())+':'+pad(d.getMinutes()); };
+const nowT = () => { const p = cairoParts(); return p.hour+':'+p.minute; };
 const mins = t => { const a = String(t||'0:0').split(':'); return Number(a[0])*60 + Number(a[1]||0); };
 const half = h => Math.round(h*2)/2;
-const initial = n => (String(n||'؟').trim().charAt(0) || '؟');
+const shortDate = d => { const t = String(d||''); if(t.length < 10) return t; return Number(t.slice(8,10)) + ' ' + ARM[Number(t.slice(5,7))-1]; };
+const initial = n => { const c = String(n||'؟').trim().charAt(0) || '؟'; return ('أإآٱ').indexOf(c) >= 0 ? 'ا' : c; };
 
 /* ================= icons ================= */
 const I = {
@@ -51,7 +61,7 @@ const KEY = IS_TEST ? 'fleet.selftest' : 'fleet.v2';
 let S = null;
 
 function emptyState(){
-  return {cars:[], drivers:[], sites:[], trips:[], overtime:[],
+  return {cars:[], drivers:[], sites:[], trips:[], overtime:[], pins:{sb:null, sites:{}},
     settings:{otStart:'21:00', org:'', version:'1.0', me:{name:'', role:'', phone:''}}};
 }
 function demoData(){
@@ -70,7 +80,7 @@ function demoData(){
   const cars = [
     {id:'c1', name:'تويوتا هايس',     model:'2022', plate:'أ ب ج 4821', status:'شغالة',   driverId:'d1', site:'نسر 2',  last:'9:12 ص'},
     {id:'c2', name:'هيونداي H1',      model:'2021', plate:'رن ب 7314', status:'شغالة',   driverId:'d2', site:'كينيا',  last:'9:05 ص'},
-    {id:'c3', name:'ميتسوبيشي L300',  model:'2020', plate:'س ط ع 2290', status:'في الجراج', driverId:'d3', site:'الجراج', last:'8:20 ص'},
+    {id:'c3', name:'ميتسوبيشي L300',  model:'2020', plate:'س ط ع 2290', status:'في SB', driverId:'d3', site:SB_NAME, last:'8:20 ص'},
     {id:'c4', name:'تويوتا كوستر',    model:'2019', plate:'ن ص ر 1058', status:'صيانة',   driverId:'d4', site:'الورشة', last:'امبارح'},
     {id:'c5', name:'تويوتا هايس',     model:'2022', plate:'ط ق ل 5567', status:'شغالة',   driverId:'d5', site:'صقر',    last:'8:15 ص'},
     {id:'c6', name:'تويوتا هايس',     model:'2023', plate:'ب و م 9021', status:'شغالة',   driverId:'d6', site:'نسر 3',  last:'7:30 ص'}
@@ -109,8 +119,21 @@ function demoData(){
   return {cars, drivers, sites, trips, overtime,
     settings:{otStart:'21:00', org:'', version:'1.0', me:{name:'محمد كني', role:'مدير الحركة', phone:'0100 000 0000'}}};
 }
+/* نقطة الانطلاق: الاسم اللي بيتعرض للمستخدم. القيمة المخزنة للحالة تفضل «في SB»
+   عشان الصفوف القديمة في الداتابيز متبوظش. */
+const SB_NAME = 'Sigma Base';
+const ST_SB = 'في SB';
+const stLabel = s => (s === ST_SB || s === 'في الجراج') ? ('في ' + SB_NAME) : s;
+
+function normalizeState(o){
+  const fix = v => (typeof v === 'string') ? v.replace(/في الجراج/g, ST_SB).replace(/الجراج/g, SB_NAME).replace(/^SB$/, SB_NAME) : v;
+  (o.cars||[]).forEach(c => { c.status = fix(c.status); c.site = fix(c.site); });
+  (o.trips||[]).forEach(t => { t.siteName = fix(t.siteName); t.status = fix(t.status); });
+  (o.sites||[]).forEach(x => { x.name = fix(x.name); });
+  return o;
+}
 function load(){
-  try { const raw = localStorage.getItem(KEY); if(raw){ const o = JSON.parse(raw); if(o && o.cars) return o; } } catch(e){}
+  try { const raw = localStorage.getItem(KEY); if(raw){ const o = JSON.parse(raw); if(o && o.cars){ if(!o.pins) o.pins = {sb:null, sites:{}}; if(!o.pins.sites) o.pins.sites = {}; return normalizeState(o); } } } catch(e){}
   const s = emptyState();
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){}
   return s;
@@ -127,17 +150,23 @@ const tripsOn = d => S.trips.filter(t => t.date === d);
 const otOn = d => S.overtime.filter(o => o.date === d);
 function otHours(o){
   if(o.manual != null) return Number(o.manual);
+  /* حساب بس على ساعة الحيطة المخزّنة (مفيش أي منطقة زمنية هنا):
+     بداية السهر من الإعدادات، والخروج من الصف. لو الخروج قبل بداية السهر
+     بكتير (قبل نص الليل) يبقى خرج بعد نص الليل، ولو خرج قبل البداية أصلاً = صفر. */
   const st = mins(S.settings.otStart);
   let e = mins(o.exit);
-  if(e <= st) e += 24*60;
-  return half(Math.max(0, e - st) / 60);
+  if(e < st){
+    if(e < 12*60) e += 24*60;
+    else return 0;
+  }
+  return Math.min(16, half(Math.max(0, e - st) / 60));
 }
 const tripMin = t => {
   if(t.end) return Math.max(0, mins(t.end) - mins(t.start));
   if(t.date === dkey()){ const n = mins(nowT()); return Math.max(0, n - mins(t.start)); }
   return 0;
 };
-const statusCls = s => s === 'شغالة' ? 'go' : s === 'في الجراج' ? 'garage' : s === 'صيانة' ? 'maint' : s === 'خلص' ? 'done' : 'go';
+const statusCls = s => s === 'شغالة' ? 'go' : (s === 'في SB' || s === 'في الجراج') ? 'garage' : s === 'صيانة' ? 'maint' : s === 'خلص' ? 'done' : 'go';
 
 /* ================= toast / sheet ================= */
 let toastT = null;
@@ -171,9 +200,12 @@ function parseHash(){
   const p = h.split('/').filter(Boolean);
   if(!p.length) return {name:'home'};
   if(p[0] === 'car') return {name:'car', id:p[1]};
+  if(p[0] === 'map') return {name:'map', id:p[1]};
+  if(p[0] === 'pin') return {name:'pin', id:decodeURIComponent(p[1] || '')};
   return {name:p[0]};
 }
 function render(){
+  killMap();
   const r = parseHash();
   let html = '', tab = 'home';
   if(r.name === 'home'){ html = scrHome(); tab = 'home'; }
@@ -185,6 +217,8 @@ function render(){
   else if(r.name === 'overtime'){ html = scrOvertime(); tab = 'home'; }
   else if(r.name === 'me'){ html = scrMe(); tab = 'me'; }
   else if(r.name === 'reports'){ html = scrReports(); tab = 'home'; }
+  else if(r.name === 'map'){ html = scrMap(r.id); tab = 'trips'; }
+  else if(r.name === 'pin'){ html = scrPin(r.id); tab = 'trips'; }
   else { html = scrHome(); tab = 'home'; }
   const app = $('#app');
   app.innerHTML = html;
@@ -192,35 +226,41 @@ function render(){
   app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade');
   renderDock(tab);
   window.scrollTo(0, 0);
+  if(r.name === 'map') setTimeout(() => drawTripMap(r.id), 40);
+  if(r.name === 'pin') setTimeout(() => drawPinMap(r.id), 40);
 }
 
 /* ================= shared bits ================= */
-function statusChip(s){ return `<span class="st ${statusCls(s)}">${esc(s)}</span>`; }
+function statusChip(s){ return `<span class="st ${statusCls(s)}">${esc(stLabel(s))}</span>`; }
 function tripCardHome(t){
   const c = car(t.carId), d = drv(t.driverId);
-  return `<div class="card tap" onclick="A.go('#/trips')">
+  const cName = t.carId ? (c.name + ' · ' + c.plate) : (t.vehicleNo ? ('عربية ' + t.vehicleNo) : 'عربية مش متسجلة');
+  const dName = t.driverId ? d.name : (t.driverName || 'سواق مش متسجل');
+  return `<div class="card tap" onclick="A.go('#/map/${t.id}')">
     <div class="trip-top">
-      <div class="trip-main"><div class="trip-title">${esc(siteNameOf(t))}</div><div class="trip-sub">${esc(c.name)} · ${esc(c.plate)}</div></div>
-      <div class="trip-side"><span class="st ${statusCls(t.status)}">${esc(t.status)}</span><div class="trip-time">${t12(t.start)}</div></div>
+      <div class="trip-main"><div class="trip-title">${esc(siteNameOf(t))}</div><div class="trip-sub">${esc(cName)}</div></div>
+      <div class="trip-side"><span class="st ${statusCls(t.status)}">${esc(stLabel(t.status))}</span><div class="trip-time">${t12(t.start)}</div>${t.date !== dkey() ? `<div style="font-size:10px;font-weight:700;color:var(--muted2);margin-top:2px">${shortDate(t.date)}</div>` : ''}</div>
       <div class="trip-ico">${I.car}</div>
     </div>
     <div class="trip-foot">
-      <span class="who"><i class="av">${esc(initial(d.name))}</i>${esc(d.name)}</span>
-      <span class="from">${I.chev} من الجراج</span>
+      <span class="who"><i class="av">${esc(initial(dName))}</i>${esc(dName)}</span>
+      <span class="from">${I.chev} من ${SB_NAME}</span>
     </div>
   </div>`;
 }
 function tripCardTL(t){
   const c = car(t.carId), d = drv(t.driverId), s = siteNameOf(t);
+  const cName = t.carId ? (c.name + ' ' + c.plate) : (t.vehicleNo ? ('عربية ' + t.vehicleNo) : 'عربية مش متسجلة');
+  const dName = t.driverId ? d.name : (t.driverName || 'سواق مش متسجل');
   return `<div class="tl-row">
     <div class="tl-dot ${t.status==='خلص'?'done':'live'}"></div>
     <div class="card tap" onclick="A.tripSheet('${t.id}')">
       <div class="t2-top">
-        <div class="t2-title-row"><span class="st ${statusCls(t.status)}">${esc(t.status)}</span><b>${esc(s)}</b></div>
-        <span class="t2-time">${t12(t.start)}</span>
+        <div class="t2-title-row"><span class="st ${statusCls(t.status)}">${esc(stLabel(t.status))}</span><b>${esc(s)}</b></div>
+        <span class="t2-time">${t12(t.start)}${t.date !== dkey() ? `<br><span style="font-size:10px;font-weight:700;color:var(--muted2)">${shortDate(t.date)}</span>` : ''}</span>
       </div>
-      <div class="t2-sub">الجراج ← ${esc(s)}</div>
-      <div class="t2-drv">${esc(d.name)} · ${esc(c.name)} ${esc(c.plate)}</div>
+      <div class="t2-sub">${SB_NAME} ← ${esc(s)}</div>
+      <div class="t2-drv">${esc(dName)} · ${esc(cName)}</div>
     </div>
   </div>`;
 }
@@ -229,19 +269,22 @@ function tripCardTL(t){
 function scrHome(){
   const today = dkey();
   const tt = tripsOn(today);
-  const active = tt.filter(t => t.status !== 'خلص').sort((a,b) => mins(a.start)-mins(b.start));
-  const onRoad = S.cars.filter(c => c.status === 'شغالة').length;
+  /* أي مشوار لسه مفتوح (في الطريق / في الموقع) بيفضل شغال مهما كان تاريخه */
+  const active = S.trips.filter(t => t.status !== 'خلص')
+    .sort((a,b) => (a.date === b.date ? mins(a.start)-mins(b.start) : (a.date < b.date ? 1 : -1)));
+  const openCars = new Set(active.map(t => t.carId).filter(Boolean));
+  const onRoad = S.cars.filter(c => openCars.has(c.id) || c.status === 'شغالة').length;
   const total = S.cars.length;
-  const garage = S.cars.filter(c => c.status === 'في الجراج').length;
+  const garage = S.cars.filter(c => c.status === 'في SB' || c.status === 'في الجراج').length;
   const otT = otOn(today), otY = otOn(shift(-1));
   const otH = otT.reduce((a,o) => a + otHours(o), 0);
-  const last = tt.length ? tt.map(t => t.start).sort().slice(-1)[0] : null;
+  const lastTrip = tt.concat(active).sort((a,b) => ((a.date+' '+a.start) < (b.date+' '+b.start) ? 1 : -1))[0];
+  const last = lastTrip ? lastTrip.start : null;
   const pct = total ? Math.round(onRoad/total*100) : 0;
   return `
   <div class="hdr">
     <div><h1>أهلاً كني</h1><div class="sub">${arDate()} · ${t12(nowT())}</div></div>
     <div class="hdr-actions">
-      <div class="avatar">ك<span class="dot"></span></div>
       <button class="icon-btn" onclick="A.notify()">${I.bell}</button>
     </div>
   </div>
@@ -249,7 +292,7 @@ function scrHome(){
     <div class="hero-top"><span class="hero-chip">${I.pin} مباشر</span><span class="hero-lbl">عربيات على الطريق دلوقتي</span></div>
     <div class="hero-num"><b>${onRoad}</b><span class="sl">/</span><span style="font-size:19px;font-weight:700;color:#DCE7F2">${total}</span><em>عربيات</em></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
-    <div class="hero-foot"><span>${active.length} مشاوير شغالة · ${garage} في الجراج</span><span>آخر تحديث ${last?t12(last):'—'}</span></div>
+    <div class="hero-foot"><span>${active.length} مشاوير شغالة · ${garage} في ${SB_NAME}</span><span>آخر تحديث ${last?t12(last):'—'}</span></div>
   </div>
   <div class="stats">
     <div class="stat tap" onclick="A.go('#/reports')"><div class="lbl">مشاوير النهاردة</div><div class="val">${tt.length}<small>مشوار</small></div></div>
@@ -275,6 +318,9 @@ function scrTrips(){
   if(f === 'today') list = list.filter(t => t.date === today);
   else if(f === 'yesterday') list = list.filter(t => t.date === shift(-1));
   else if(f === 'week') list = list.filter(t => t.date >= shift(-6));
+  /* أي مشوار مفتوح بيظهر في أي تبويب حتى لو تاريخه برّه الفلتر */
+  const inList = new Set(list.map(t => t.id));
+  S.trips.filter(t => t.status !== 'خلص' && !inList.has(t.id)).forEach(t => list.push(t));
   list.sort((a,b) => (a.date === b.date ? mins(b.start)-mins(a.start) : (a.date < b.date ? 1 : -1)));
   const todayTrips = tripsOn(today);
   const km = todayTrips.reduce((a,t) => a + (Number(t.km)||0), 0);
@@ -285,7 +331,7 @@ function scrTrips(){
   const chips = [['today','النهاردة'],['yesterday','امبارح'],['week','الأسبوع'],['all','كل المشاوير']];
   return `
   <div class="hdr">
-    <div><h1>المشاوير</h1><div class="sub">${todayTrips.length} مشوار النهاردة · ${todayTrips.filter(t=>t.status!=='خلص').length} شغالة</div></div>
+    <div><h1>المشاوير</h1><div class="sub">${todayTrips.length} مشوار النهاردة · ${S.trips.filter(t=>t.status!=='خلص').length} شغالة</div></div>
     <div class="hdr-actions"><button class="icon-btn" onclick="A.go('#/new')">${I.plus}</button></div>
   </div>
   <div class="chips">${chips.map(c => `<button class="chip ${f===c[0]?'on':''}" onclick="A.tripFilter('${c[0]}')">${c[1]}</button>`).join('')}</div>
@@ -305,7 +351,7 @@ function scrTrips(){
 
 /* ================= cars ================= */
 function scrCars(){
-  const chips = ['الكل','شغالة','في الجراج','صيانة'];
+  const chips = ['الكل','شغالة',ST_SB,'صيانة'];
   const q = V.q.trim();
   let list = S.cars.slice();
   if(V.carFilter !== 'الكل') list = list.filter(c => c.status === V.carFilter);
@@ -317,7 +363,7 @@ function scrCars(){
     <div class="hdr-actions"><button class="icon-btn" onclick="A.carForm()">${I.plus}</button></div>
   </div>
   <div class="search">${I.search}<input id="q" value="${esc(q)}" placeholder="دوّر باسم العربية أو السواق أو اللوحة" oninput="A.search(this.value)"></div>
-  <div class="chips">${chips.map(c => `<button class="chip ${V.carFilter===c?'on':''}" onclick="A.carFilter('${c}')">${c}</button>`).join('')}</div>
+  <div class="chips">${chips.map(c => `<button class="chip ${V.carFilter===c?'on':''}" onclick="A.carFilter('${c}')">${esc(stLabel(c))}</button>`).join('')}</div>
   ${list.length ? list.map(c => {
     const d = drv(c.driverId);
     return `<div class="card tap" onclick="A.go('#/car/${c.id}')">
@@ -360,7 +406,7 @@ function scrCarDetail(id){
       <div class="field"><label>اللوحة</label><input value="${esc(c.plate)}" onchange="A.setCar('${c.id}','plate',this.value)"></div>
       <div class="field" style="margin-bottom:0"><label>الحالة</label>
         <select onchange="A.setCar('${c.id}','status',this.value)">
-          ${['شغالة','في الجراج','صيانة'].map(s => `<option ${s===c.status?'selected':''}>${s}</option>`).join('')}
+          ${['شغالة',ST_SB,'صيانة'].map(s => `<option value="${s}" ${(s===c.status||(s===ST_SB&&c.status==='في الجراج'))?'selected':''}>${esc(stLabel(s))}</option>`).join('')}
         </select></div>
     </div>`;
   }
@@ -370,7 +416,7 @@ function scrCarDetail(id){
     <div class="hdr-actions"><button class="icon-btn" onclick="A.carForm('${c.id}')">${I.dots}</button><a class="icon-btn" href="#/cars">${I.back}</a></div>
   </div>
   <div class="hero">
-    <div class="hero-top"><span class="hero-chip" style="background:rgba(47,191,168,.2);color:#8FE3D4">${esc(c.status)} دلوقتي</span><span class="hero-lbl" style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:11px;padding:5px 10px;color:#DCE7F2;font-weight:700">${I.car.replace('<svg','<svg style="width:14px;height:14px"')} ${esc(String(c.name).split(' ').slice(-1)[0])}</span></div>
+    <div class="hero-top"><span class="hero-chip" style="background:rgba(47,191,168,.2);color:#8FE3D4">${esc(stLabel(c.status))} دلوقتي</span><span class="hero-lbl" style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:11px;padding:5px 10px;color:#DCE7F2;font-weight:700">${I.car.replace('<svg','<svg style="width:14px;height:14px"')} ${esc(String(c.name).split(' ').slice(-1)[0])}</span></div>
     <div style="display:flex;align-items:center;gap:12px;margin-top:14px">
       <div style="width:56px;height:56px;border-radius:18px;background:rgba(255,255,255,.1);display:grid;place-items:center;flex:0 0 auto">${I.car}</div>
       <div style="flex:1"><div style="font-size:20px;font-weight:800">${esc(c.name)} ${esc(c.model||'')}</div><div style="font-size:12.5px;color:#9FB4C9;font-weight:600;margin-top:4px">${esc(c.plate)}</div></div>
@@ -454,64 +500,38 @@ function scrNewTrip(carId){
 
 /* ================= tracking ================= */
 function scrTrack(){
-  const list = S.cars.filter(c => c.status === 'شغالة');
-  if(!S.cars.length) return `<div class="hdr"><div><h1>التتبع</h1><div class="sub">كل عربية بسواقها وحالتها وآخر موقع</div></div></div>
-    <div class="card"><div class="empty">مفيش عربيات مسجلة لسه<br><button class="btn primary sm" style="margin-top:12px;width:auto;padding:0 18px" onclick="A.carForm()">+ ضيف عربية</button></div></div>`;
-  const sel = S.cars.find(c => c.id === V.track) || list[0] || S.cars[0];
-  const d = drv(sel.driverId);
-  const pos = {c1:[56,30], c2:[34,60], c5:[18,26], c6:[46,80]};
-  const pins = list.map((c,i) => {
-    const p = pos[c.id] || [30 + i*14, 40 + i*12];
-    return `<div class="pin ${c.id===sel.id?'sel':''}" style="right:${p[0]}%;top:${p[1]}%" onclick="A.pickTrack('${c.id}')">
-      <span class="lbl">${esc(c.site||'')}</span>${I.car}</div>`;
-  }).join('');
-  const km = S.trips.filter(t => t.carId === sel.id && t.date === dkey()).reduce((a,t)=>a+(Number(t.km)||0),0);
-  return `
-  <div class="hdr">
-    <div><h1>التتبع</h1><div class="sub">كل عربية بسواقها وحالتها وآخر موقع</div></div>
-  </div>
-  <div class="map">
-    <div class="grid"></div>
-    <div class="blk" style="right:6%;top:12%;width:22%;height:14%"></div>
-    <div class="blk" style="right:34%;top:8%;width:18%;height:20%"></div>
-    <div class="blk" style="right:58%;top:16%;width:26%;height:12%"></div>
-    <div class="blk" style="right:10%;top:34%;width:20%;height:18%"></div>
-    <div class="blk" style="right:40%;top:40%;width:24%;height:14%"></div>
-    <div class="blk" style="right:70%;top:44%;width:22%;height:16%"></div>
-    <div class="blk" style="right:14%;top:62%;width:26%;height:14%"></div>
-    <div class="blk" style="right:48%;top:64%;width:20%;height:16%"></div>
-    <div class="blk" style="right:8%;top:80%;width:34%;height:12%"></div>
-    <div class="road-v" style="right:32%"></div><div class="road-v" style="right:66%"></div>
-    <div class="road-h" style="top:30%"></div><div class="road-h" style="top:58%"></div><div class="road-h" style="top:78%"></div>
-    <svg class="route" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path d="M44 30 L36 30 L30 22" fill="none" stroke="#1B3A5B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-    </svg>
-    <div class="pin dest" style="right:70%;top:22%;background:#fff">${I.pin}</div>
-    <div class="speed" style="right:44%;top:47%">42 كم/س</div>
-    ${pins}
-    <div class="searchbar">
-      <div class="f">${I.filter}</div>
-      <div class="in">${I.search} دوّر على عربية أو موقع</div>
-    </div>
-  </div>
-  <div class="sheet-card">
-    <div class="grab"></div>
-    <div class="ot-row">
-      <div class="av">${I.car}</div>
-      <div class="ot-main"><div class="ot-nm">${esc(sel.name)}</div><div class="ot-sub">${esc(sel.plate)} · ${esc(d.name)}</div></div>
-      ${statusChip(sel.status)}
-    </div>
-    <div class="stats" style="grid-template-columns:1fr 1fr 1fr;margin:13px 0 10px">
-      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">المسافة</div><div class="val" style="font-size:17px">${km}<small>كم</small></div></div>
-      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">آخر تحديث</div><div class="val" style="font-size:17px">${esc(sel.last||'—')}</div></div>
-      <div class="stat" style="box-shadow:none;background:#F5F7FB"><div class="lbl">الموقع</div><div class="val" style="font-size:17px">${esc(sel.site||'—')}</div></div>
-    </div>
-    <div class="note">${I.wifi}<div>الموقع ده آخر تحديث مسجّل. التتبع اللحظي هيتوصل بأجهزة الشركة المركّبة في العربيات.</div></div>
-    <div class="btn-row" style="margin-top:12px">
-      <a class="btn ghost" href="tel:${esc(String(d.phone||'').replace(/\s/g,''))}">${I.phone} كلّم السواق</a>
-      <button class="btn primary" onclick="A.go('#/car/${sel.id}')">${I.car} تفاصيل العربية</button>
-    </div>
-  </div>`;
+  const head = `<div class="hdr"><div><h1>التتبع</h1><div class="sub">آخر مكان ووقت مسجّل لكل عربية</div></div></div>`;
+  const note = `<div class="note" style="margin-bottom:12px">${I.pin}<div>التتبع اللحظي بالـGPS هيتوصل بأجهزة الشركة المركّبة في العربيات. اللي تحت هو آخر مكان ووقت مسجّل من المشاوير والأذون.</div></div>`;
+  if(!S.cars.length){
+    return head + note + `<div class="card"><div class="empty">مفيش عربيات — ضيفها من تبويب العربيات</div></div>`;
+  }
+  const stamp = t => (t.date || '') + ' ' + (t.start || '');
+  const cardOf = c => {
+    const d = drv(c.driverId);
+    const lastT = S.trips.filter(t => t.carId === c.id).sort((a,b) => (stamp(a) < stamp(b) ? 1 : -1))[0];
+    const place = lastT ? siteNameOf(lastT) : ((c.site && c.site !== '—') ? c.site : null);
+    const when = lastT ? {d:lastT.date, t:lastT.start} : ((c.last && c.last !== '—') ? {d:null, t:c.last} : null);
+    const whenTxt = when
+      ? 'آخر تحديث ' + t12(when.t) + (when.d && when.d !== dkey() ? ' · ' + shortDate(when.d) : '')
+      : 'مفيش تحديث مسجّل';
+    return `<div class="card">
+      <div class="ot-row">
+        <div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.car}</div>
+        <div class="ot-main">
+          <div class="ot-nm">${esc(c.name)} · ${esc(c.plate)}</div>
+          <div class="ot-sub">${esc(d.name)}${place ? ' · آخر مكان: ' + esc(place) : ' · مفيش مكان مسجّل'}</div>
+          <div class="ot-sub">${esc(whenTxt)}</div>
+        </div>
+        <span class="st ${statusCls(c.status)}">${esc(stLabel(c.status))}</span>
+      </div>
+    </div>`;
+  };
+  const onRoad = S.cars.filter(c => c.status === 'شغالة');
+  const rest = S.cars.filter(c => c.status !== 'شغالة');
+  let html = head + note;
+  if(onRoad.length) html += `<div class="sec"><h2>على الطريق</h2><span class="hint">${onRoad.length}</span></div>` + onRoad.map(cardOf).join('');
+  if(rest.length) html += `<div class="sec"><h2>باقي العربيات</h2><span class="hint">${rest.length}</span></div>` + rest.map(cardOf).join('');
+  return html + '<div style="height:8px"></div>';
 }
 
 /* ================= overtime ================= */
@@ -548,7 +568,7 @@ function scrOvertime(){
     return `<div class="card">
       <div class="ot-row">
         <div class="av">${esc(initial(d.name))}</div>
-        <div class="ot-main"><div class="ot-nm">${esc(d.name)}</div><div class="ot-sub">خروج ${t12(o.exit)}${o.manual!=null?' · تعديل يدوي':''}</div></div>
+        <div class="ot-main"><div class="ot-nm">${esc(d.name)}</div><div class="ot-sub">خروج ${t12(o.exit)}${o.manual!=null?' · تعديل يدوي':''}${o.manual!=null&&o.manualBy?' · '+esc(o.manualBy):''}${o.manual!=null&&o.manualAt?' · '+t12((window.FleetCloud&&FleetCloud.hm)?FleetCloud.hm(o.manualAt):''):''}</div></div>
         <span class="ot-val">+${h} س</span>
         <button class="ot-edit" onclick="A.otForm('${o.id}')">${I.pencil}</button>
       </div>
@@ -679,7 +699,7 @@ function carForm(id){
       <div class="field"><label>اللوحة</label><input id="f_plate" value="${esc(c?c.plate:'')}" placeholder="أ ب ج 4821"></div>
     </div>
     <div class="field"><label>الحالة</label><select id="f_status">
-      ${['شغالة','في الجراج','صيانة'].map(s => `<option ${c&&s===c.status?'selected':''}>${s}</option>`).join('')}
+      ${['شغالة',ST_SB,'صيانة'].map(s => `<option value="${s}" ${c&&(s===c.status||(s===ST_SB&&c.status==='في الجراج'))?'selected':''}>${esc(stLabel(s))}</option>`).join('')}
     </select></div>
     <div class="two">
       <div class="field"><label>السواق</label><input id="f_drv" value="${esc(d.name)}" placeholder="محمود سيد"></div>
@@ -691,7 +711,7 @@ function carForm(id){
 function pickCar(){
   sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>اختار العربية</h3>
     <div class="list-pick">${S.cars.map(c => `<button class="pick" onclick="A.setCarPick('${c.id}')">
-      <div class="ic">${I.car}</div><div style="flex:1"><div class="t1">${esc(c.name)} · ${esc(c.plate)}</div><div class="t2s">${esc(c.status)}</div></div>
+      <div class="ic">${I.car}</div><div style="flex:1"><div class="t1">${esc(c.name)} · ${esc(c.plate)}</div><div class="t2s">${esc(stLabel(c.status))}</div></div>
       <div class="chev">${I.chev}</div></button>`).join('')}</div>`);
 }
 function pickDriver(){
@@ -715,8 +735,10 @@ function siteForm(){
 function sitesSheet(){
   sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>المواقع</h3>
     <div class="list-pick">${S.sites.map(s => `<div class="pick"><div class="ic">${I.pin}</div>
-      <div style="flex:1"><div class="t1">${esc(s.name)}</div></div>
+      <div style="flex:1"><div class="t1">${esc(s.name)}</div><div class="t2s">${pinFor('s:'+s.id) ? 'مكانها متسجل على الخريطة' : 'مكانها لسه مش متسجل'}</div></div>
+      <button class="ot-edit" onclick="A.pinForm('s:${s.id}')">${I.pin}</button>
       <button class="ot-edit" onclick="A.delSite('${s.id}')">${I.trash}</button></div>`).join('')}</div>
+    <button class="btn ghost" style="margin-bottom:9px" onclick="A.pinForm('sb')">${I.pin} حدد مكان ${SB_NAME} (نقطة الانطلاق)</button>
     <button class="btn ghost" onclick="A.siteForm()">${I.plus} موقع جديد</button>`);
 }
 function equipSheet(){
@@ -743,6 +765,7 @@ function tripSheet(id){
     </div>
     <div class="field"><label>المصدر</label><div class="pick" style="border:0;padding:0"><div class="ic">${I.file}</div><div style="flex:1"><div class="t1" style="font-size:13px">${src}</div></div></div></div>
     ${t.notes ? `<div class="field"><label>ملاحظات</label><div class="note">${esc(t.notes)}</div></div>` : ''}
+    <button class="btn ghost" style="margin-bottom:9px" onclick="A.go('#/map/${t.id}')">${I.pin} عرض على الخريطة</button>
     <div class="btn-row" style="margin-bottom:8px">
       <button class="btn ghost sm" onclick="A.tripStatus('${t.id}','في الموقع')">في الموقع</button>
       <button class="btn primary sm" onclick="A.tripStatus('${t.id}','خلص')">${I.check} خلص</button>
@@ -785,7 +808,12 @@ function backup(){
 function about(){
   sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>عن البرنامج</h3>
     <div class="pick" style="margin-bottom:10px"><div class="ic">${I.car}</div><div style="flex:1"><div class="t1">Fleet</div><div class="t2s">الإصدار ${S.settings.version} · معاينة</div></div></div>
-    <div class="note">${I.file}<div>النسخة دي معاينة ببيانات تجريبية على الموبايل. الربط بقاعدة بيانات مخزني (الأذون لحظيًا) بيتوصل في النسخة اللي بتترفع على GitHub.</div></div>`);
+    <div class="note">${I.file}<div>التطبيق شغال على بيانات الموبايل. لما تسجّل الدخول من «الاتصال بالسيرفر» بيقرا ويكتب على قاعدة بيانات الشركة.</div></div>
+    <div style="font-size:11.5px;color:var(--muted2);font-weight:600;margin-top:10px">كل الأوقات بتوقيت: ${tzOff()}</div>`);
+}
+function tzOff(){
+  const off = -new Date().getTimezoneOffset();
+  return 'القاهرة (جهازك UTC' + (off >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(off)/60)) + ':' + pad(Math.abs(off)%60) + ')';
 }
 
 /* ================= actions ================= */
@@ -808,6 +836,16 @@ const A = {
   otFilter(f){ V.otFilter = f; render(); },
   carTab(t){ V.carTab = t; render(); },
   pickTrack(id){ V.track = id; render(); },
+  pinForm(key){ A.go('#/pin/' + encodeURIComponent(key)); },
+  savePin(key){
+    const m = activeMap;
+    if(!m) return toast('الخريطة مش محملة');
+    const c = m.getCenter();
+    setPin(decodeURIComponent(key), {lat: Math.round(c.lat*1e6)/1e6, lng: Math.round(c.lng*1e6)/1e6});
+    toast('اتحفظ مكان «' + pinTitle(decodeURIComponent(key)) + '»');
+    history.back();
+  },
+  back(){ history.back(); },
 
   carForm(id){ carForm(id); },
   saveCar(id){
@@ -823,7 +861,7 @@ const A = {
       Object.assign(c, {name, plate, model, status, driverId: d ? d.id : c.driverId});
       toast('اتعدلت العربية');
     } else {
-      S.cars.push({id:uid('c'), name, plate, model, status, driverId: d?d.id:S.drivers[0].id, site:'الجراج', last:t12(nowT())});
+      S.cars.push({id:uid('c'), name, plate, model, status, driverId: d?d.id:S.drivers[0].id, site:SB_NAME, last:t12(nowT())});
       toast('اتضافت العربية');
     }
     save(); closeSheet(); render();
@@ -877,7 +915,7 @@ const A = {
   tripStatus(id, st){
     const t = S.trips.find(x => x.id === id); if(!t) return;
     t.status = st;
-    if(st === 'خلص'){ t.end = nowT(); const c = S.cars.find(x => x.id === t.carId); if(c){ c.status = 'في الجراج'; c.site = 'الجراج'; c.last = t12(t.end); } }
+    if(st === 'خلص'){ t.end = nowT(); const c = S.cars.find(x => x.id === t.carId); if(c){ c.status = ST_SB; c.site = SB_NAME; c.last = t12(t.end); } }
     if(st === 'في الموقع'){ const c = S.cars.find(x => x.id === t.carId); if(c){ c.site = site(t.siteId).name; c.last = t12(nowT()); } }
     save(); closeSheet(); render(); toast('اتحدّث المشوار');
   },
@@ -893,12 +931,16 @@ const A = {
     const exit = $('#f_exit').value || '23:00';
     const man = $('#f_manual').value.trim();
     const note = $('#f_note').value.trim();
+    const mv = man === '' ? null : Number(man);
+    const audit = mv == null
+      ? {manualBy:null, manualAt:null}
+      : {manualBy:(CLOUD.email || 'الجهاز'), manualAt:new Date().toISOString()};
     if(id){
       const o = S.overtime.find(x => x.id === id);
-      Object.assign(o, {driverId, date, exit, manual: man === '' ? null : Number(man), note});
+      Object.assign(o, {driverId, date, exit, manual:mv, note}, audit);
       toast('اتعدل السهر');
     } else {
-      S.overtime.push({id:uid('o'), driverId, date, exit, manual: man === '' ? null : Number(man), note});
+      S.overtime.push(Object.assign({id:uid('o'), driverId, date, exit, manual:mv, note}, audit));
       toast('اتضاف السهر');
     }
     save(); closeSheet(); render();
@@ -962,6 +1004,8 @@ const A = {
   }
 };
 window.A = A;
+/* خطاف اختبار (مش مستخدم في الواجهة): بيحقن صفوف جاية من السيرفر للتأكد من عرض الوقت */
+window.__fleetInject = rows => { try { const m = FleetCloud.mapAll(rows); if(!m.settings) m.settings = S.settings; S = Object.assign({}, S, m); render(); } catch(e){ console.error(e); } };
 
 /* ===== ربط مخزني (بيتفتح في نسخة GitHub) =====
    المعاينة دي: مفيش اتصال ومفيش مفاتيح.
@@ -971,6 +1015,178 @@ window.A = A;
    من غير أي كتابة على جداول مخزني.
 ================================================ */
 
+
+
+/* ================= maps ================= */
+let _leaf = null, _map = null;
+function loadLeaflet(){
+  if(window.L) return Promise.resolve(true);
+  if(_leaf) return _leaf;
+  _leaf = new Promise(res => {
+    /* مكتبة الخرايط ملف واحد جنب التطبيق (leaflet.js)، وستايلها مدمج في styles.css */
+    const sc = document.createElement('script');
+    sc.src = 'leaflet.js?v=20261229e'; sc.async = true;
+    let done = false;
+    const fin = v => { if(!done){ done = true; res(v); } };
+    sc.onload = () => fin(!!window.L);
+    sc.onerror = () => fin(false);
+    setTimeout(() => fin(!!window.L), 8000);
+    document.head.appendChild(sc);
+  });
+  return _leaf;
+}
+function pinsOf(){
+  if(!S.pins) S.pins = {sb:null, sites:{}};
+  if(!S.pins.sites) S.pins.sites = {};
+  return S.pins;
+}
+function pinFor(key){ const p = pinsOf(); return key === 'sb' ? (p.sb || null) : (p.sites[key] || null); }
+function setPin(key, ll){
+  const p = pinsOf();
+  if(key === 'sb') p.sb = ll; else p.sites[key] = ll;
+  save();
+}
+function tripPinKey(t){
+  if(t.siteId) return 's:' + t.siteId;
+  const byName = S.sites.find(x => x.name === (t.siteName || siteNameOf(t)));
+  return byName ? ('s:' + byName.id) : ('n:' + String(t.siteName || siteNameOf(t)).trim());
+}
+function pinTitle(key){
+  if(key === 'sb') return SB_NAME;
+  if(key.indexOf('s:') === 0){ const x = S.sites.find(y => y.id === key.slice(2)); return x ? x.name : 'الموقع'; }
+  return key.slice(2) || 'الموقع';
+}
+function distKm(a, b){
+  const R = 6371, t = x => x * Math.PI / 180;
+  const dLa = t(b.lat - a.lat), dLo = t(b.lng - a.lng);
+  const h = Math.sin(dLa/2)**2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLo/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function mapTiles(map){
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  }).addTo(map);
+}
+function mapPinIcon(cls, glyph, cap){
+  /* الدبوس 34×34 — مش هيشيل اسم زي «Sigma Base»، فبنحط رمز صغير جوه الدبوس
+     والاسم في كبسولة واضحة تحته. */
+  const w = cap ? 120 : 34;
+  return window.L.divIcon({className:'', iconSize:[w, cap ? 60 : 34], iconAnchor:[w/2, 32],
+    html:'<div class="mp-wrap"><div class="mp-pin ' + cls + '"><span>' + glyph + '</span></div>'
+       + (cap ? '<div class="mp-cap">' + cap + '</div>' : '') + '</div>'});
+}
+function scrMap(tripId){
+  const t = S.trips.find(x => x.id === tripId);
+  const back = `<div class="map-top"><button class="mib" onclick="A.back()">${I.chev}</button><div class="mtitle"><b>خريطة المشوار</b><span>${SB_NAME} ← ${t ? esc(siteNameOf(t)) : '—'}</span></div></div>`;
+  if(!t) return `<div class="mapscreen"><div id="fmap"></div>${back}<div class="map-sheet"><div class="grab"></div><div class="empty">المشوار مش موجود</div></div></div>`;
+  const c = car(t.carId), d = drv(t.driverId);
+  const cName = t.carId ? (c.name + ' · ' + c.plate) : (t.vehicleNo ? ('عربية ' + t.vehicleNo) : 'عربية مش متسجلة');
+  const dName = t.driverId ? d.name : (t.driverName || 'سواق مش متسجل');
+  const key = tripPinKey(t);
+  const a = pinFor('sb'), b = pinFor(key);
+  const ready = !!(a && b);
+  const km = ready ? distKm(a, b) : null;
+  const missingA = !a, missingB = !b;
+  let warn = '';
+  if(missingA && missingB) warn = 'مكان ' + SB_NAME + ' ومكان «' + esc(pinTitle(key)) + '» لسه مش متسجلين على الخريطة.';
+  else if(missingA) warn = 'مكان ' + SB_NAME + ' لسه مش متسجل على الخريطة.';
+  else if(missingB) warn = 'مكان «' + esc(pinTitle(key)) + '» لسه مش متسجل على الخريطة — حدده مرة واحدة وكل مشواره هيظهر بعد كده.';
+  return `<div class="mapscreen">
+    <div id="fmap"></div>
+    ${back}
+    <div class="map-sheet">
+      <div class="grab"></div>
+      <div class="ot-row">
+        <div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.car}</div>
+        <div class="ot-main"><div class="ot-nm">${esc(cName)}</div><div class="ot-sub">${esc(dName)} · خروج ${t12(t.start)}${t.date !== dkey() ? ' · ' + shortDate(t.date) : ''}</div></div>
+        ${statusChip(t.status)}
+      </div>
+      <div class="route-row">
+        <div><i class="dot navy"></i><span>من</span><b>${SB_NAME}</b></div>
+        <div class="rline"></div>
+        <div><i class="dot teal"></i><span>إلى</span><b>${esc(pinTitle(key))}</b></div>
+      </div>
+      ${ready
+        ? `<div class="map-meta"><div><b>${km.toFixed(1)} كم</b><span>مسافة مباشرة</span></div><div><b>${t12(t.start)}</b><span>وقت الانطلاق</span></div></div>`
+        : `<div class="map-warn">${warn}</div>
+           <button class="btn primary" style="margin-top:10px" onclick="A.pinForm('${encodeURIComponent(missingA ? 'sb' : key)}')">حدد مكان ${missingA ? SB_NAME : esc(pinTitle(key))}</button>`}
+      <button class="btn ghost" style="margin-top:9px" onclick="A.tripSheet('${t.id}')">تفاصيل المشوار</button>
+    </div>
+  </div>`;
+}
+function scrPin(key){
+  const title = pinTitle(key);
+  return `<div class="mapscreen">
+    <div id="fmap"></div>
+    <div class="map-top"><button class="mib" onclick="A.back()">${I.chev}</button><div class="mtitle"><b>مكان «${esc(title)}»</b><span>حرّك الخريطة والعلامة في النص</span></div></div>
+    <div class="pin-cross"><div class="head">${I.pin}</div><div class="sh"></div></div>
+    <div class="map-sheet">
+      <div class="grab"></div>
+      <h3 style="font-size:16px">حدد مكان «${esc(title)}» على الخريطة</h3>
+      <div class="hint" style="margin-top:6px;line-height:1.8">حرّك الخريطة لحد ما العلامة تبقى على المكان بالظبط، وبعدها اضغط «تأكيد المكان». النقطة بتتحفظ مرة واحدة وبتتستخدم بعدها في كل مشوار.</div>
+      <button class="btn primary" style="margin-top:14px" onclick="A.savePin('${encodeURIComponent(key)}')">تأكيد المكان</button>
+      <button class="btn ghost" style="margin-top:9px" onclick="A.back()">إلغاء</button>
+    </div>
+  </div>`;
+}
+let mapSeq = 0, activeMap = null;
+function killMap(){
+  mapSeq++;
+  if(activeMap){ try{ activeMap.remove(); }catch(e){} activeMap = null; }
+}
+function drawTripMap(tripId){
+  const t = S.trips.find(x => x.id === tripId);
+  const el = document.getElementById('fmap');
+  if(!t || !el) return;
+  killMap();
+  const seq = mapSeq;
+  loadLeaflet().then(ok => {
+    if(seq !== mapSeq || !document.body.contains(el)) return;
+    if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
+    const L = window.L;
+    const key = tripPinKey(t), a = pinFor('sb'), b = pinFor(key);
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, attributionControl:true}).setView([30.0444, 31.2357], 11);
+    activeMap = map; mapTiles(map);
+    const pts = [];
+    if(a){ L.marker([a.lat, a.lng], {icon: mapPinIcon('navy','<i class="ring"></i>', SB_NAME)}).addTo(map); pts.push([a.lat,a.lng]); }
+    if(b){ L.marker([b.lat, b.lng], {icon: mapPinIcon('teal', '<i class="dotw"></i>')}).addTo(map); pts.push([b.lat,b.lng]); }
+    if(pts.length === 2){
+      L.polyline(pts, {color:'#0B1B33', weight:4, opacity:.85, dashArray:'2 10', lineCap:'round'}).addTo(map);
+    }
+    const settle = () => {
+      if(seq !== mapSeq) return;
+      map.invalidateSize({pan:false});
+      if(pts.length === 2){
+        map.fitBounds(pts, {paddingTopLeft:[45,130], paddingBottomRight:[45,330], maxZoom:15, animate:false});
+      } else if(pts.length === 1){
+        map.setView(pts[0], 13);
+      } else {
+        map.setView([30.0444, 31.2357], 11);
+      }
+    };
+    setTimeout(settle, 260);
+    setTimeout(settle, 760);
+  });
+}
+function drawPinMap(key){
+  const el = document.getElementById('fmap');
+  if(!el) return;
+  killMap();
+  const seq = mapSeq;
+  loadLeaflet().then(ok => {
+    if(seq !== mapSeq || !document.body.contains(el)) return;
+    if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
+    const L = window.L;
+    const cur = pinFor(key);
+    const start = cur ? [cur.lat, cur.lng] : [30.0444, 31.2357];
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false}).setView(start, cur ? 15 : 11);
+    activeMap = map;
+    mapTiles(map);
+    const settlePin = () => { if(seq === mapSeq){ map.invalidateSize({pan:false}); map.setView(start, cur ? 15 : 11, {animate:false}); } };
+    setTimeout(settlePin, 260);
+    setTimeout(settlePin, 760);
+  });
+}
 
 /* ================= self test (?selftest=1) ================= */
 function selfTest(){

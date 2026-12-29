@@ -12,14 +12,58 @@ const cfg = window.FLEET_CONFIG || {};
 const hasCfg = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 let sb = null, user = null, mode = 'local', reason = hasCfg ? 'not-started' : 'no-config';
 const listeners = [];
-let pushed = {}, pushTimer = null, subbed = false;
+let pushed = {}, pushTimer = null, subbed = false, auditCols = true;
 
 const T_LIB = 8000;        /* تحميل المكتبة */
 const T_AUTH = 15000;      /* تسجيل الدخول */
 const T_DATA = 20000;      /* قراءة/كتابة البيانات */
 
-const hm = ts => { if(!ts) return null; const d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
-const iso = (date, t) => (date && t) ? (date + 'T' + t + ':00') : null;
+const p2 = v => String(v).padStart(2,'0');
+/* الأوقات كلها بتوقيت القاهرة (توقيت الشركة) — مش توقيت الجهاز.
+   كده تليفون بمنطقة غلط ما يزوّدش ساعات، ونفس اللحظة تتعرض زي ما هي على أي جهاز. */
+const CAIRO_TZ = 'Africa/Cairo';
+const _cf = new Intl.DateTimeFormat('en-GB', {timeZone: CAIRO_TZ, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
+function cairoParts(d){
+  const o = {}; for(const p of _cf.formatToParts(d)) o[p.type] = p.value;
+  if(o.hour === '24') o.hour = '00';
+  return o;
+}
+function cairoOffsetMin(d){
+  const p = cairoParts(d);
+  const asUTC = Date.UTC(+p.year, +p.month-1, +p.day, +p.hour, +p.minute, 0);
+  return Math.round((asUTC - d.getTime()) / 60000);
+}
+/* عرض الوقت:
+   - توقيت بمنطقة (Z أو +hh:mm) → بنعرضه بتوقيت القاهرة.
+   - وقت نضيف من غير منطقة → بناخده زي ما هو (معناه إنه ساعة حيطة أصلاً). */
+const hm = ts => {
+  if(!ts) return null;
+  const s = String(ts).trim();
+  const naive = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(s);
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(s);
+  if(naive && !hasZone) return naive[4] + ':' + naive[5];
+  const d = new Date(s);
+  if(isNaN(d.getTime())) return null;
+  const p = cairoParts(d);
+  return p.hour + ':' + p.minute;
+};
+/* كتابة الوقت: بنحوّل ساعة الحيطة (توقيت القاهرة) للحظة مطلقة مع منطقة صريحة،
+   فالسيرفر يخزّن اللحظة الصح مهما كان توقيت قاعدة البيانات أو الجهاز. */
+const iso = (date, t) => {
+  if(!date || !t) return null;
+  const a = String(t).split(':');
+  const y = Number(date.slice(0,4)), mo = Number(date.slice(5,7)), da = Number(date.slice(8,10));
+  const hh = Number(a[0] || 0), mi = Number(a[1] || 0);
+  const wall = Date.UTC(y, mo - 1, da, hh, mi, 0);
+  if(isNaN(wall)) return null;
+  let off = cairoOffsetMin(new Date(wall));
+  let inst = wall - off * 60000;
+  const off2 = cairoOffsetMin(new Date(inst));
+  if(off2 !== off){ off = off2; inst = wall - off * 60000; }
+  const sg = off >= 0 ? '+' : '-';
+  const oh = p2(Math.floor(Math.abs(off)/60)), om = p2(Math.abs(off)%60);
+  return date + 'T' + p2(hh) + ':' + p2(mi) + ':00' + sg + oh + ':' + om;
+};
 const arr = v => Array.isArray(v) ? v : [];
 
 /* ---------- timeout + safe client ---------- */
@@ -95,8 +139,9 @@ async function pull(){
 function mapAll(d){
   const drivers = d.fleet_drivers.map(r => ({id:r.id, name:r.name || '—', phone:r.phone || ''}));
   const sites = d.fleet_sites.map(r => ({id:r.id, name:r.name}));
-  const cars = d.fleet_cars.map(r => ({id:r.id, name:r.name, model:r.model || '', plate:r.plate, status:r.status,
-    driverId:r.driver_id, site:r.last_site || '—', last:r.last_seen ? hm(r.last_seen) : '—'}));
+  const cars = d.fleet_cars.map(r => ({id:r.id, name:r.name, model:r.model || '', plate:r.plate,
+    status: r.status === 'في الجراج' ? 'في SB' : r.status,
+    driverId:r.driver_id, site: ((r.last_site === 'الجراج' || r.last_site === 'SB') ? 'Sigma Base' : (r.last_site || '—')), last:r.last_seen ? hm(r.last_seen) : '—'}));
   const siteByName = n => { const s = sites.find(x => x.name === n); if(s) return s.id; return null; };
   const trips = d.fleet_trips.map(r => ({
     id:r.id, carId:r.car_id, driverId:r.driver_id,
@@ -104,10 +149,12 @@ function mapAll(d){
     siteName:r.site_name || '', date:r.trip_date,
     start:hm(r.started_at) || '00:00', end:hm(r.ended_at),
     status:r.status, km:Number(r.km||0), equip:arr(r.equip), notes:r.notes || '',
-    docRef: r.doc_id ? {doc_no:r.doc_no, doc_type:r.doc_type} : null, needsCar: !!r.needs_car
+    docRef: r.doc_id ? {doc_no:r.doc_no, doc_type:r.doc_type} : null, needsCar: !!r.needs_car,
+    vehicleNo: r.vehicle_no || '', driverName: r.driver_name || ''
   }));
   const overtime = d.fleet_overtime.map(r => ({id:r.id, driverId:r.driver_id, date:r.ot_date,
-    exit:String(r.exit_time||'23:00').slice(0,5), manual: r.manual ? Number(r.hours) : null, note:r.note || ''}));
+    exit:String(r.exit_time||'23:00').slice(0,5), manual: r.manual ? Number(r.hours) : null, note:r.note || '',
+    manualBy: r.manual_by || null, manualAt: r.manual_at || null}));
   return {cars, drivers, sites, trips, overtime, settings:null};
 }
 
@@ -122,7 +169,8 @@ function rowsOf(S){
     site_id:t.siteId || null, site_name:t.siteName || null, trip_date:t.date, started_at:iso(t.date, t.start),
     ended_at:iso(t.date, t.end), status:t.status, km:Number(t.km||0), equip:t.equip || [], notes:t.notes || null}));
   S.overtime.forEach(o => out.fleet_overtime.push({id:o.id, driver_id:o.driverId, ot_date:o.date,
-    exit_time:o.exit, hours: o.manual != null ? Number(o.manual) : null, manual: o.manual != null, note:o.note || null}));
+    exit_time:o.exit, hours: o.manual != null ? Number(o.manual) : null, manual: o.manual != null, note:o.note || null,
+    manual_by: o.manualBy || null, manual_at: o.manualAt || null}));
   return out;
 }
 function isUuid(v){ return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v); }
@@ -137,7 +185,18 @@ async function push(S){
     const up = rows.filter(r => pushed[t + ':' + r.id] !== now[r.id]);
     const gone = Object.keys(pushed).filter(k => k.indexOf(t + ':') === 0 && !now[k.slice(t.length+1)]);
     try{
-      if(up.length){ const r = await withTimeout(sb.from(t).upsert(up), T_DATA, 'push'); if(r.error) return; up.forEach(r0 => { pushed[t + ':' + r0.id] = now[r0.id]; }); }
+      if(up.length){
+        let r = await withTimeout(sb.from(t).upsert(up), T_DATA, 'push');
+        /* لو أعمدة التعديل اليدوي (manual_by/manual_at) لسه مش متضافة في قاعدة البيانات،
+           بنبعت من غيرها بدل ما الحفظ يفشل، وبنفتكر إنها مش موجودة. */
+        if(r.error && auditCols && /manual_by|manual_at/.test(String(r.error.message || '') + String(r.error.details || ''))){
+          auditCols = false;
+          const stripped = up.map(x => { const y = Object.assign({}, x); delete y.manual_by; delete y.manual_at; return y; });
+          r = await withTimeout(sb.from(t).upsert(stripped), T_DATA, 'push');
+        }
+        if(r.error) return;
+        up.forEach(r0 => { pushed[t + ':' + r0.id] = now[r0.id]; });
+      }
       for(const k of gone){ const id = k.slice(t.length+1); await withTimeout(sb.from(t).delete().eq('id', id), T_DATA, 'push'); delete pushed[k]; }
     }catch(e){ /* الشبكة بتقطع — المحلي بيفضل صح */ }
   }
@@ -243,7 +302,7 @@ window.FleetCloud = {
       return Object.assign(info(), {data: mapped});
     }catch(e){ mode='local'; reason='connect-failed'; return info(); }
   },
-  info, pull, signIn, signOut, queuePush, mapAll, isUuid, libReady,
+  info, pull, signIn, signOut, queuePush, mapAll, isUuid, libReady, hm, iso,
   onRemote: null
 };
 })();
