@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.2      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.3      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -44,7 +44,7 @@ jobs:
         run: |
           F=$(ls .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | head -1)
           V=$(sed -n '1,6p' "$F" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-          if [ -z "$V" ]; then V="1.0.2"; fi
+          if [ -z "$V" ]; then V="1.0.3"; fi
           C=$(echo "$V" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
           echo "رقم النسخة: $V (code $C)"
           echo "name=$V" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
           plugins { id 'com.android.application' version '8.5.2' }
 
           def vCode = (project.findProperty("vCode") ?: "1").toInteger()
-          def vName = (project.findProperty("vName") ?: "1.0.2")
+          def vName = (project.findProperty("vName") ?: "1.0.3")
 
           android {
             namespace 'com.fleet.cars'
@@ -106,6 +106,8 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
             <application
                 android:label="@string/app_name"
                 android:icon="@mipmap/ic_launcher"
@@ -247,12 +249,19 @@ jobs:
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
+          import android.webkit.WebChromeClient;
+          import android.webkit.GeolocationPermissions;
+          import android.Manifest;
+          import android.content.pm.PackageManager;
 
           public class MainActivity extends Activity {
 
               private static final String START_URL = "https://mohamedkany1-gif.github.io/Fleet-App/";
               private static final String APP_HOST = "mohamedkany1-gif.github.io";
               private WebView web;
+              private static final int REQ_LOC = 4711;
+              private GeolocationPermissions.Callback geoCallback;
+              private String geoOrigin;
               private boolean offline = false;
 
               @SuppressLint("SetJavaScriptEnabled")
@@ -275,7 +284,7 @@ jobs:
                   s.setCacheMode(WebSettings.LOAD_NO_CACHE);
                   s.setAllowFileAccess(false);
                   s.setAllowContentAccess(false);
-                  s.setGeolocationEnabled(false);
+                  s.setGeolocationEnabled(true);
                   if (Build.VERSION.SDK_INT >= 21) {
                       s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
                   }
@@ -338,12 +347,52 @@ jobs:
                       }
                   });
 
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                          requestLocation(cb, origin);
+                      }
+                  });
+
                   web.clearCache(true);
                   if (Build.VERSION.SDK_INT >= 23) {
                       getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
                   }
                   setContentView(web);
                   web.loadUrl(START_URL);
+              }
+
+              private void grantGeo() {
+                  if (geoCallback != null) {
+                      geoCallback.invoke(geoOrigin, true, false);
+                      geoCallback = null;
+                      geoOrigin = null;
+                  }
+              }
+
+              private void requestLocation(GeolocationPermissions.Callback cb, String origin) {
+                  geoCallback = cb;
+                  geoOrigin = origin;
+                  if (Build.VERSION.SDK_INT < 23) { grantGeo(); return; }
+                  if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) { grantGeo(); return; }
+                  requestPermissions(new String[]{
+                          Manifest.permission.ACCESS_FINE_LOCATION,
+                          Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+                  super.onRequestPermissionsResult(code, perms, res);
+                  if (code == REQ_LOC) {
+                      boolean ok = res != null && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+                      if (ok) {
+                          grantGeo();
+                      } else if (geoCallback != null) {
+                          geoCallback.invoke(geoOrigin, false, false);
+                          geoCallback = null;
+                          geoOrigin = null;
+                      }
+                  }
               }
 
               private void showOffline() {
