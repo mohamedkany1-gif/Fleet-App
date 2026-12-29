@@ -228,6 +228,7 @@ function render(){
   window.scrollTo(0, 0);
   if(r.name === 'map') setTimeout(() => drawTripMap(r.id), 40);
   if(r.name === 'pin') setTimeout(() => drawPinMap(r.id), 40);
+  if(r.name === 'map' || r.name === 'pin') setTimeout(bindMapSheet, 60);
 }
 
 /* ================= shared bits ================= */
@@ -840,10 +841,49 @@ const A = {
   savePin(key){
     const m = activeMap;
     if(!m) return toast('الخريطة مش محملة');
-    const c = m.getCenter();
+    /* بنحفظ النقطة اللي تحت رأس الدبوس بالظبط، مش وسط الشاشة */
+    const t = crossPoint(m);
+    const c = m.containerPointToLatLng([t.x, t.y]);
     setPin(decodeURIComponent(key), {lat: Math.round(c.lat*1e6)/1e6, lng: Math.round(c.lng*1e6)/1e6});
     toast('اتحفظ مكان «' + pinTitle(decodeURIComponent(key)) + '»');
     history.back();
+  },
+  useMyLocation(key){
+    const msg = (t, cls) => { const el = $('#gpsMsg'); if(!el) return; el.textContent = t; el.className = 'gps-msg ' + (cls||''); el.style.display = 'block'; };
+    const btn = $('#gpsBtn');
+    const setBtn = (txt, off) => { if(btn){ btn.textContent = txt; btn.disabled = !!off; } };
+    if(!navigator.geolocation){ setBtn('استخدم مكاني الحالي', false); return msg('الموبايل ده مش بيدعم تحديد الموقع — حدد المكان بإيدك من الخريطة.', 'warn'); }
+    const blocked = 'اللوكيشن مقفول للتطبيق. افتح إعدادات الموبايل ← التطبيقات ← Fleet ← الأذونات ← الموقع، واسمح له، وبعدها جرّب تاني. وتقدر تحدد المكان بإيدك من غير لوكيشن.';
+    if(navigator.permissions && navigator.permissions.query){
+      navigator.permissions.query({name:'geolocation'}).then(st => {
+        if(st && st.state === 'denied'){ setBtn('استخدم مكاني الحالي', false); msg(blocked, 'warn'); }
+      }).catch(() => {});
+    }
+    setBtn('بحدد مكانك…', true);
+    msg('بندوّر على مكانك… لو الموبايل سألك عن الإذن اضغط «سماح».', '');
+    navigator.geolocation.getCurrentPosition(pos => {
+      setBtn('استخدم مكاني الحالي', false);
+      if(!activeMap){ return msg('الخريطة لسه بتحمّل — استنى ثانية وجرّب تاني.', 'warn'); }
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      const fx = pinFix = {lat, lng};
+      centerOnFix(activeMap, lat, lng, 17);
+      const L = window.L;
+      if(!myDot){ myDot = L.circleMarker([lat, lng], {radius:7, color:'#fff', weight:3, fillColor:'#1D7AF3', fillOpacity:1, interactive:false}).addTo(activeMap); }
+      else { myDot.setLatLng([lat, lng]); }
+      const acc = Math.round(pos.coords.accuracy || 0);
+      /* رسالة قصيرة سطر واحد: لو طالت بتدفع الشيت لفوق ويغطي العلامة اللي في النص */
+      msg('تم تحديد مكانك' + (acc ? ' (دقة ' + acc + ' متر)' : '') + ' — دوس «تأكيد المكان».', 'ok');
+      setTimeout(() => {
+        if(!activeMap || pinFix !== fx) return;
+        activeMap.invalidateSize({pan:false});
+        centerOnFix(activeMap, lat, lng, 17);
+      }, 60);
+    }, err => {
+      setBtn('استخدم مكاني الحالي', false);
+      if(err && err.code === 1) msg(blocked, 'warn');
+      else if(err && err.code === 2) msg('مش قادر أوصل للوكيشن — اتأكد إن اللوكيشن مفتوح من الشريط العلوي للموبايل، وجرّب تاني. أو حدد المكان بإيدك.', 'warn');
+      else msg('خد وقت أطول من المسموح. جرّب تاني، أو حدد المكان بإيدك من الخريطة.', 'warn');
+    }, {enableHighAccuracy:true, timeout:12000, maximumAge:0});
   },
   back(){ history.back(); },
 
@@ -1062,10 +1102,16 @@ function distKm(a, b){
   const h = Math.sin(dLa/2)**2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLo/2)**2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+/* بلاطات الخريطة: صور جوية Esri + أسماء الشوارع والأماكن فوقها (D2) — مجانية ومن غير مفتاح */
+const MAP_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const MAP_ROAD = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
+const MAP_NAMES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+const MAP_ATTR = 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, GIS User Community';
 function mapTiles(map){
-  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap'
-  }).addTo(map);
+  const L = window.L;
+  L.tileLayer(MAP_IMG, {maxZoom: 19, attribution: MAP_ATTR}).addTo(map);
+  L.tileLayer(MAP_ROAD, {maxZoom: 19}).addTo(map);
+  L.tileLayer(MAP_NAMES, {maxZoom: 19}).addTo(map);
 }
 function mapPinIcon(cls, glyph, cap){
   /* الدبوس 34×34 — مش هيشيل اسم زي «Sigma Base»، فبنحط رمز صغير جوه الدبوس
@@ -1124,15 +1170,113 @@ function scrPin(key){
       <div class="grab"></div>
       <h3 style="font-size:16px">حدد مكان «${esc(title)}» على الخريطة</h3>
       <div class="hint" style="margin-top:6px;line-height:1.8">حرّك الخريطة لحد ما العلامة تبقى على المكان بالظبط، وبعدها اضغط «تأكيد المكان». النقطة بتتحفظ مرة واحدة وبتتستخدم بعدها في كل مشوار.</div>
-      <button class="btn primary" style="margin-top:14px" onclick="A.savePin('${encodeURIComponent(key)}')">تأكيد المكان</button>
+      <button class="btn ghost" id="gpsBtn" style="margin-top:12px" onclick="A.useMyLocation('${encodeURIComponent(key)}')">استخدم مكاني الحالي</button>
+      <div class="gps-msg" id="gpsMsg" style="display:none"></div>
+      <button class="btn primary" style="margin-top:12px" onclick="A.savePin('${encodeURIComponent(key)}')">تأكيد المكان</button>
       <button class="btn ghost" style="margin-top:9px" onclick="A.back()">إلغاء</button>
     </div>
   </div>`;
 }
-let mapSeq = 0, activeMap = null;
+let mapSeq = 0, activeMap = null, myDot = null, mapRefit = null, pinFix = null;
+/* نقطة العلامة في النص (وسط الدايرة) بإحداثيات الخريطة — التحديد والحفظ الاتنين بيقيسوا عليها */
+function crossPoint(map){
+  const box = map.getContainer().getBoundingClientRect();
+  const head = document.querySelector('.mapscreen .pin-cross .head');
+  if(!head) return {x: box.width/2, y: box.height/2};
+  const h = head.getBoundingClientRect();
+  return {x: h.left + h.width/2 - box.left, y: h.top + h.height/2 - box.top};
+}
+/* بيوسّط الخريطة بحيث نقطة اللوكيشن تيجي بالظبط تحت رأس الدبوس (مش وسط الشاشة) */
+function centerOnFix(map, lat, lng, zoom){
+  const size = map.getSize(), t = crossPoint(map);
+  const p = map.project([lat, lng], zoom);
+  const c = map.unproject(p.subtract([t.x, t.y]).add([size.x/2, size.y/2]), zoom);
+  map.setView(c, zoom, {animate:false});
+  return c;
+}
 function killMap(){
   mapSeq++;
   if(activeMap){ try{ activeMap.remove(); }catch(e){} activeMap = null; }
+  myDot = null; mapRefit = null; pinFix = null;
+}
+/* ============ الشيت اللي بيتسحب (الخريطة الكاملة) ============ */
+let sheetDrag = null, attrResizeHooked = false, attrRO = null;
+/* سطر حقوق الخريطة بيقعد فوق الشيت بالظبط — بيتحدّث مع السحب والطي */
+function syncAttrPos(){
+  const sheet = document.querySelector('.mapscreen .map-sheet');
+  const screen = document.querySelector('.mapscreen');
+  if(!sheet || !screen) return;
+  const top = sheet.getBoundingClientRect().top;
+  screen.style.setProperty('--attr-b', Math.max(6, Math.round(window.innerHeight - top + 6)) + 'px');
+}
+if(!attrResizeHooked){
+  attrResizeHooked = true;
+  window.addEventListener('resize', () => { if(document.querySelector('.mapscreen')) syncAttrPos(); });
+}
+function bindMapSheet(){
+  const el = document.querySelector('.mapscreen .map-sheet');
+  if(!el) return;
+  const grab = el.querySelector('.grab');
+  if(!grab) return;
+  const measure = () => {
+    /* في الوضع المطوي بنسيب الهاندل + أول سطر/صف كامل بس، ومفيش أي نص مقطوع */
+    const kids = Array.prototype.filter.call(el.children, k => k.offsetHeight > 0);
+    const first = kids[1] || kids[0];
+    /* نفس الهامش السفلي بتاع الشيت المفتوح (16 + منطقة النظام) عشان السطر ميقعش تحت شريط الموبايل */
+    const sabRaw = getComputedStyle(el).getPropertyValue('--sab').trim();
+    const sab = parseFloat(sabRaw) || 0;
+    const visible = first ? Math.min(el.offsetHeight, first.offsetTop + first.offsetHeight + 16 + sab) : 70 + sab;
+    el.style.setProperty('--mc', Math.max(0, el.offsetHeight - visible) + 'px');
+    syncAttrPos();
+  };
+  measure();
+  setTimeout(measure, 120);
+  /* لو الشيت طول أو قصر (رسالة اللوكيشن مثلاً) سطر الحقوق يتحرك معاه */
+  if(window.ResizeObserver){
+    if(attrRO){ try { attrRO.disconnect(); } catch(e){} }
+    attrRO = new ResizeObserver(() => syncAttrPos());
+    attrRO.observe(el);
+  }
+  const apply = () => {
+    el.classList.toggle('collapsed', sheetDrag.collapsed);
+    el.style.transform = '';
+    el.parentElement.classList.remove('dragging-sheet');
+    syncAttrPos();
+    setTimeout(() => { if(activeMap) activeMap.invalidateSize({pan:false}); if(mapRefit) mapRefit(); }, 300);
+  };
+  const down = e => {
+    if(sheetDrag) return;
+    sheetDrag = {y0: e.clientY, dy: 0, collapsed: el.classList.contains('collapsed'), moved: false};
+    el.classList.add('dragging');
+    el.parentElement.classList.add('dragging-sheet');
+    grab.setPointerCapture && grab.setPointerCapture(e.pointerId);
+  };
+  const move = e => {
+    if(!sheetDrag) return;
+    let dy = e.clientY - sheetDrag.y0;
+    const maxDown = parseFloat(getComputedStyle(el).getPropertyValue('--mc')) || 0;
+    if(sheetDrag.collapsed) dy = Math.min(0, Math.max(-maxDown, dy - maxDown)) + maxDown;
+    dy = Math.max(0, Math.min(maxDown, dy));
+    if(Math.abs(e.clientY - sheetDrag.y0) > 4) sheetDrag.moved = true;
+    sheetDrag.dy = dy;
+    el.style.transform = 'translateY(' + dy + 'px)';
+    syncAttrPos();
+  };
+  const up = e => {
+    if(!sheetDrag) return;
+    const d = sheetDrag; sheetDrag = null;
+    el.classList.remove('dragging');
+    const maxDown = parseFloat(getComputedStyle(el).getPropertyValue('--mc')) || 0;
+    if(!d.moved){ d.collapsed = !d.collapsed; }
+    else if(d.collapsed){ d.collapsed = (d.dy > maxDown - 70); }
+    else { d.collapsed = (d.dy > 70); }
+    sheetDrag = d; apply(); sheetDrag = null;
+  };
+  grab.addEventListener('pointerdown', down);
+  grab.addEventListener('pointermove', move);
+  grab.addEventListener('pointerup', up);
+  grab.addEventListener('pointercancel', up);
+  el.addEventListener('transitionend', () => { syncAttrPos(); if(activeMap) activeMap.invalidateSize({pan:false}); if(mapRefit) mapRefit(); });
 }
 function drawTripMap(tripId){
   const t = S.trips.find(x => x.id === tripId);
@@ -1153,6 +1297,15 @@ function drawTripMap(tripId){
     if(pts.length === 2){
       L.polyline(pts, {color:'#0B1B33', weight:4, opacity:.85, dashArray:'2 10', lineCap:'round'}).addTo(map);
     }
+    const fit = () => {
+      if(seq !== mapSeq || !activeMap) return;
+      const sheet = document.querySelector('.mapscreen .map-sheet');
+      const padB = (sheet && sheet.classList.contains('collapsed')) ? 120 : 330;
+      if(pts.length === 2){
+        activeMap.fitBounds(pts, {paddingTopLeft:[45,130], paddingBottomRight:[45,padB], maxZoom:15, animate:false});
+      }
+    };
+    mapRefit = fit;
     const settle = () => {
       if(seq !== mapSeq) return;
       map.invalidateSize({pan:false});
@@ -1182,7 +1335,12 @@ function drawPinMap(key){
     const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false}).setView(start, cur ? 15 : 11);
     activeMap = map;
     mapTiles(map);
-    const settlePin = () => { if(seq === mapSeq){ map.invalidateSize({pan:false}); map.setView(start, cur ? 15 : 11, {animate:false}); } };
+    const settlePin = () => {
+      if(seq !== mapSeq) return;
+      map.invalidateSize({pan:false});
+      if(pinFix) centerOnFix(map, pinFix.lat, pinFix.lng, 17);
+      else map.setView(start, cur ? 15 : 11, {animate:false});
+    };
     setTimeout(settlePin, 260);
     setTimeout(settlePin, 760);
   });
