@@ -58,6 +58,8 @@ const I = {
 /* ================= store ================= */
 const IS_TEST = location.search.indexOf('selftest') >= 0;
 const KEY = IS_TEST ? 'fleet.selftest' : 'fleet.v2';
+/* علامة إنه خرج بنفسه: بعد كده شاشة الدخول هي أول حاجة يشوفها، مش التطبيق */
+const LOGOUT_KEY = 'fleet.loggedOut';
 let S = null;
 
 function emptyState(){
@@ -219,9 +221,13 @@ function render(){
   else if(r.name === 'reports'){ html = scrReports(); tab = 'home'; }
   else if(r.name === 'map'){ html = scrMap(r.id); tab = 'trips'; }
   else if(r.name === 'pin'){ html = scrPin(r.id); tab = 'trips'; }
+  else if(r.name === 'login'){ html = scrLogin(); tab = ''; }
   else { html = scrHome(); tab = 'home'; }
   const app = $('#app');
   app.innerHTML = html;
+  const isLogin = r.name === 'login';
+  document.body.classList.toggle('login-mode', isLogin);
+  app.classList.toggle('login-mode', isLogin);
   document.body.classList.toggle('has-savebar', r.name === 'new');
   app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade');
   renderDock(tab);
@@ -582,6 +588,41 @@ function scrOvertime(){
       <div class="ot-main"><div class="ot-nm">كشف السهر — ${ARM[Number(month.slice(5,7))-1]}</div><div class="ot-sub">${mH} ساعة إضافي على ${mPeople} موظفين</div></div>
       <div class="chev" style="color:#C2CEDC">${I.chev}</div>
     </div>
+  </div>`;
+}
+
+/* ================= login ================= */
+const LGI = {
+  car:'<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2.4 15.8 V12.6 C2.4 11.4 3.0 10.5 4.2 10.4 L5.4 10.2 L7.8 5.2 L14.6 5.2 L18.0 9.9 L20.4 10.4 C21.2 10.6 21.6 11.2 21.6 12.1 V15.8 H19.65 A2.85 2.85 0 0 0 13.95 15.8 H10.05 A2.85 2.85 0 0 0 4.35 15.8 H2.4 Z M16.8 13.5 A2.3 2.3 0 1 0 16.8 18.1 A2.3 2.3 0 1 0 16.8 13.5 Z M7.2 13.5 A2.3 2.3 0 1 0 7.2 18.1 A2.3 2.3 0 1 0 7.2 13.5 Z M8.7 6.7 H13.9 L15.4 9.2 H7.5 Z"/></svg>',
+  mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="3"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>',
+  eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>',
+  alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.2"/></svg>',
+  wifioff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><path d="M5 12a10 10 0 0 1 3.2-2.1"/><path d="M15.8 9.9A10 10 0 0 1 19 12"/><circle cx="12" cy="19" r="1"/></svg>',
+  arrow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h13M11 6l6 6-6 6"/></svg>'
+};
+const LG = {email:'', pass:'', err:'', kind:''};
+function scrLogin(){
+  const bad = LG.kind === 'bad' || LG.kind === 'empty';
+  return `
+  <div class="lg">
+    <div class="lg-hero">
+      <div class="brandrow"><div class="mark">${LGI.car}</div><div class="bn">Fleet App</div></div>
+      <div class="lg-pill"><i></i>دخول بحساب الشركة</div>
+      <h2>تسجيل الدخول</h2>
+      <div class="lg-hsub">اكتب بيانات حسابك عشان تكمل</div>
+    </div>
+    <div class="lg-card">
+      <h3>بيانات الحساب</h3>
+      <div class="lg-fld"><label>الإيميل</label>
+        <div class="lginp${bad?' bad':''}">${LGI.mail}<input id="lg_email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" dir="ltr" placeholder="name@example.com" value="${esc(LG.email)}" oninput="A.lgType()"></div></div>
+      <div class="lg-fld"><label>الباسورد</label>
+        <div class="lginp${bad?' bad':''}">${LGI.lock}<input id="lg_pass" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" value="${esc(LG.pass)}" oninput="A.lgType()"><button class="eye" type="button" onclick="A.lgEye()">${LGI.eye}</button></div></div>
+      ${LG.err ? `<div class="lg-err ${LG.kind==='net'?'net':'bad'}">${LG.kind==='net'?LGI.wifioff:LGI.alert}<div>${esc(LG.err)}</div></div>` : ''}
+      <button class="btn primary${(LG.email && LG.pass) || LG.kind==='net' ? '' : ' off'}" id="lg_go" onclick="A.login()">${LGI.arrow}${LG.kind==='net'?'جرّب تاني':'تسجيل الدخول'}</button>
+      <div class="lg-note">بياناتك على سيرفر الشركة</div>
+    </div>
+    <div class="lg-foot">مش عندك حساب؟ <b>كلّم مسؤول الشركة</b></div>
   </div>`;
 }
 
@@ -1031,15 +1072,55 @@ const A = {
       if(btn && btn.parentNode){ btn.disabled = false; btn.style.opacity = ''; btn.innerHTML = I.check + ' تسجيل الدخول'; }
     }
   },
+  lgType(){
+    const em = $('#lg_email'), pw = $('#lg_pass'), b = $('#lg_go');
+    if(b) b.classList.toggle('off', !((em && em.value.trim()) && (pw && pw.value)));
+  },
+  lgEye(){
+    const pw = $('#lg_pass'); if(!pw) return;
+    pw.type = pw.type === 'password' ? 'text' : 'password';
+  },
+  async login(){
+    const em = $('#lg_email'), pw = $('#lg_pass'), btn = $('#lg_go');
+    LG.email = em ? em.value.trim() : '';
+    LG.pass = pw ? pw.value : '';
+    LG.err = ''; LG.kind = '';
+    if(!LG.email || !LG.pass){ LG.kind = 'empty'; LG.err = 'اكتب الإيميل والباسورد'; render(); return; }
+    if(navigator.onLine === false){ LG.kind = 'net'; LG.err = 'مفيش نت — التطبيق محتاج اتصال عشان تسجّل الدخول. جرّب تاني أول ما الشبكة ترجع'; render(); return; }
+    if(btn){ btn.disabled = true; btn.classList.remove('off'); btn.textContent = 'بيدخل...'; }
+    let r = null;
+    try{ r = await FleetCloud.signIn(LG.email, LG.pass); }
+    catch(e){ r = {ok:false, code:'exception', msg:'خطأ غير متوقع: ' + ((e && e.message) || e)}; }
+    if(!r || !r.ok){
+      const c = (r && r.code) || '';
+      LG.kind = (c === 'network' || c === 'timeout' || c === 'no-lib' || c === 'exception') ? 'net' : 'bad';
+      LG.err = LG.kind === 'net'
+        ? 'مفيش نت — التطبيق محتاج اتصال عشان تسجّل الدخول. جرّب تاني أول ما الشبكة ترجع'
+        : ((r && r.msg) || 'مش قادر أدخل');
+      render(); return;
+    }
+    CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = LG.email; CLOUD_MSG = 'متصل بالسيرفر';
+    S = Object.assign({}, S, FleetCloud.mapAll(r.data));
+    if(!S.settings) S.settings = load().settings;
+    try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){}
+    LG.email = ''; LG.pass = ''; LG.err = ''; LG.kind = '';
+    FleetCloud.onRemote = data => { S = Object.assign({}, S, data); render(); };
+    location.hash = '#/home'; render(); toast('متصل — البيانات بقت من السيرفر');
+  },
   async cloudOut(){
     await FleetCloud.signOut();
-    CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD_MSG = cloudMsg('no-session');
-    closeSheet(); render(); toast('خرجت من السيرفر — البيانات على الموبايل');
+    CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD.email = ''; CLOUD_MSG = cloudMsg('no-session');
+    try{ localStorage.setItem(LOGOUT_KEY, '1'); }catch(e){}
+    LG.email = ''; LG.pass = ''; LG.err = ''; LG.kind = '';
+    closeSheet(); location.hash = '#/login'; render();
   },
   logout(){
-    confirmSheet('تسجيل خروج', 'النسخة دي شغالة على بيانات الموبايل ومفيش حسابات لسه. الخروج هيمسح بيانات التطبيق من الجهاز.', () => {
-      try{ localStorage.removeItem(KEY); }catch(e){}
-      S = load(); location.hash = '#/home'; render(); toast('رجعت لبيانات البداية');
+    confirmSheet('تسجيل خروج', 'هتخرج من حساب الشركة على الجهاز ده. بيانات الموبايل مش هتتمسح، وتقدر تدخل تاني بنفس الحساب في أي وقت.', async () => {
+      try{ if(window.FleetCloud) await FleetCloud.signOut(); }catch(e){}
+      CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD.email = ''; CLOUD_MSG = cloudMsg('no-session');
+      try{ localStorage.setItem(LOGOUT_KEY, '1'); }catch(e){}
+      LG.email = ''; LG.pass = ''; LG.err = ''; LG.kind = '';
+      location.hash = '#/login'; render();
     });
   }
 };
@@ -1391,6 +1472,10 @@ async function bootCloud(){
   try { r = await FleetCloud.init(); } catch(e){ r = {mode:'local', reason:'connect-failed'}; }
   CLOUD.mode = r.mode || 'local'; CLOUD.reason = r.reason || ''; CLOUD.email = (r.user && r.user.email) || '';
   CLOUD_MSG = CLOUD.mode === 'cloud' ? 'متصل بالسيرفر' : cloudMsg(CLOUD.reason);
+  if(CLOUD.mode === 'cloud'){
+    try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){}
+    if(parseHash().name === 'login'){ location.hash = '#/home'; return; }
+  }
   if(CLOUD.mode === 'cloud' && r.data){
     S = Object.assign({}, S, r.data);
     if(!S.settings) S.settings = load().settings;
@@ -1414,6 +1499,7 @@ function cloudSheet(){
 /* ================= init ================= */
 S = load();
 window.addEventListener('hashchange', render);
+try{ if(localStorage.getItem(LOGOUT_KEY) === '1') history.replaceState(null, '', '#/login'); }catch(e){}
 if(!location.hash) history.replaceState(null, '', '#/home');
 render();
 setTimeout(bootCloud, 30);

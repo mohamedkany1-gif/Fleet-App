@@ -1007,3 +1007,44 @@ body.has-savebar{padding-bottom:170px}
 .pin-cross .sh{width:30px;height:8px;border-radius:50%;background:rgba(14,34,55,.18);filter:blur(3px);margin-top:1px}
 .leaflet-container{font-family:'Cairo',sans-serif}
 .leaflet-control-attribution{font-size:9px!important}
+
+/* ================= login (design 2: hero + white card) =================
+   الشاشة دي كحلي بس — مفيش أي لمسة فيروزية فيها */
+body.login-mode{padding-bottom:0}
+body.login-mode #dock{display:none}
+#app.login-mode{max-width:none;padding:0}
+.lg{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg);padding-bottom:34px}
+.lg-hero{background:linear-gradient(155deg,#1B3A5B 0%,#122842 55%,#0E2237 100%);
+  height:330px;padding:calc(76px + env(safe-area-inset-top)) 22px 0}
+.lg-hero .brandrow{display:flex;align-items:center;gap:11px}
+.lg-hero .mark{width:46px;height:46px;border-radius:15px;background:var(--ink);color:#fff;display:grid;place-items:center;box-shadow:0 8px 18px rgba(8,21,34,.28)}
+.lg-hero .mark svg{width:26px;height:26px}
+.lg-hero .bn{font-size:17.5px;font-weight:800;color:#fff;letter-spacing:.2px}
+.lg-pill{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#DCE7F2;
+  border-radius:11px;padding:6px 11px;font-size:11.5px;font-weight:800;margin-top:22px}
+.lg-pill i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.45);display:block}
+.lg-hero h2{font-size:22px;font-weight:800;color:#fff;margin-top:18px;letter-spacing:-.2px}
+.lg-hsub{font-size:12.5px;color:#9FB4C9;font-weight:600;margin-top:5px}
+.lg-card{position:relative;z-index:2;background:#fff;border-radius:24px;box-shadow:0 16px 40px rgba(16,35,58,.13);
+  padding:20px 18px 18px;margin:-34px 18px 0}
+.lg-card h3{font-size:16px;font-weight:800;margin-bottom:16px}
+.lg-fld{margin-bottom:13px}
+.lg-fld label{display:block;font-size:12px;color:var(--muted);font-weight:700;margin:0 4px 7px}
+.lginp{display:flex;align-items:center;gap:9px;height:52px;border-radius:15px;border:1px solid #E7ECF3;background:#fff;padding:0 14px}
+.lginp>svg{width:18px;height:18px;color:var(--muted2);flex:none}
+.lginp input{flex:1;min-width:0;border:0;outline:none;background:none;font-size:13.5px;font-weight:600;padding:0;color:var(--ink)}
+.lginp input::placeholder{color:var(--muted2);font-weight:600}
+.lginp:focus-within{border-color:var(--ink2)}
+.lginp.bad{border-color:#E9A6A0;background:#FFF9F8}
+.lginp .eye{width:28px;height:28px;display:grid;place-items:center;color:var(--muted2);flex:none}
+.lginp .eye svg{width:18px;height:18px}
+.lg-err{display:flex;align-items:flex-start;gap:8px;border-radius:14px;padding:11px 12px;font-size:12px;font-weight:800;line-height:1.65;margin:2px 0 12px}
+.lg-err svg{width:16px;height:16px;flex:none;margin-top:2px}
+.lg-err.bad{background:var(--red-soft);color:var(--red)}
+.lg-err.net{background:var(--amber-soft);color:#8A5F0B}
+.lg-card .btn{margin-top:4px}
+.lg-card .btn[disabled]{opacity:.65}
+.btn.off{background:#E3E8EF;color:#9BABBE;box-shadow:none}
+.lg-note{font-size:11.5px;font-weight:600;text-align:center;color:var(--muted2);margin-top:16px}
+.lg-foot{text-align:center;font-size:12px;font-weight:700;color:var(--muted);margin-top:22px;padding:0 18px}
+.lg-foot b{color:var(--ink)}
