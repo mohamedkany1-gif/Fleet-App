@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.4      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.5      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -44,7 +44,7 @@ jobs:
         run: |
           F=$(ls .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | head -1)
           V=$(sed -n '1,6p' "$F" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-          if [ -z "$V" ]; then V="1.0.4"; fi
+          if [ -z "$V" ]; then V="1.0.5"; fi
           C=$(echo "$V" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
           echo "رقم النسخة: $V (code $C)"
           echo "name=$V" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
           plugins { id 'com.android.application' version '8.5.2' }
 
           def vCode = (project.findProperty("vCode") ?: "1").toInteger()
-          def vName = (project.findProperty("vName") ?: "1.0.4")
+          def vName = (project.findProperty("vName") ?: "1.0.5")
 
           android {
             namespace 'com.fleet.cars'
@@ -403,7 +403,11 @@ jobs:
                   geoCallback = cb;
                   geoOrigin = origin;
                   if (Build.VERSION.SDK_INT < 23) { grantGeo(); return; }
-                  if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) { grantGeo(); return; }
+                  // دقة عالية أو تقريبية — أي واحدة منهم كفاية. أندرويد ١٢+ بيدي
+                  // «تقريبي» كاختيار افتراضي، وكان الكود القديم بيرفض ويقفل اللوكيشن.
+                  boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                  boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                  if (fine || coarse) { grantGeo(); return; }
                   requestPermissions(new String[]{
                           Manifest.permission.ACCESS_FINE_LOCATION,
                           Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
@@ -413,7 +417,12 @@ jobs:
               public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
                   super.onRequestPermissionsResult(code, perms, res);
                   if (code == REQ_LOC) {
-                      boolean ok = res != null && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+                      boolean ok = false;
+                      if (res != null) {
+                          for (int i = 0; i < res.length; i++) {
+                              if (res[i] == PackageManager.PERMISSION_GRANTED) { ok = true; }
+                          }
+                      }
                       if (ok) {
                           grantGeo();
                       } else if (geoCallback != null) {
