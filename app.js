@@ -676,7 +676,7 @@ function scrLogin(){
 
 /* ================= account ================= */
 function scrMe(){
-  const me = S.settings.me;
+  const me = S.settings.me || {};
   const rows1 = [
     ['العربيات والسواقين', `${S.cars.length} عربيات · ${S.drivers.length} سواقين`, 'car', "A.go('#/cars')"],
     ['المواقع', `${S.sites.length} مواقع مسجلة`, 'pin', "A.sitesSheet()"],
@@ -695,7 +695,7 @@ function scrMe(){
   ];
   const rows2 = [
     ['النسخ الاحتياطي', 'نسخة على الموبايل', 'file', "A.backup()"],
-    ['عن البرنامج', `الإصدار ${S.settings.version}`, 'dots', "A.about()"]
+    ['عن البرنامج', `الإصدار ${S.settings.version || '1.0'}`, 'dots', "A.about()"]
   ];
   const rowHtml = r => `<div class="row-i" onclick="${r[3]}">
       <div class="ic">${I[r[2]]}</div>
@@ -1569,16 +1569,153 @@ function distKm(a, b){
   const h = Math.sin(dLa/2)**2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLo/2)**2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-/* بلاطات الخريطة: صور جوية Esri + أسماء الشوارع والأماكن فوقها (D2) — مجانية ومن غير مفتاح */
-const MAP_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const MAP_ROAD = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
-const MAP_NAMES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
-const MAP_ATTR = 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, GIS User Community';
+/* الخريطة الغامقة زي أوبر: أساس vector من OpenFreeMap (مجاني ومن غير مفتاح) عن طريق
+   maplibre من CDN بنسخة مثبتة، ومفيش أي طبقة أسماء جوه البلاطات — الأسماء بتترسم هنا
+   بالإنجليزي. لو الـCDN مش متاح بيفضل شغال على بلاطات Esri الداكنة (خطة بديلة). */
+const MAP_MIN = 11;
+const MAP_HOME = [30.0444, 31.2357];
+const MAP_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const MAP_ATTR = '© OpenStreetMap contributors · OpenFreeMap';
+const MAP_ATTR_ESRI = 'Tiles © Esri — © OpenStreetMap contributors';
+const ML_VER = '4.7.1';
+const ML_JS = 'https://cdn.jsdelivr.net/npm/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js';
+const ML_CSS = 'https://cdn.jsdelivr.net/npm/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css';
+let _ml = null;
+function loadMaplibre(){
+  if(window.maplibregl) return Promise.resolve(true);
+  if(_ml) return _ml;
+  _ml = new Promise(res => {
+    let done = false;
+    const fin = v => { if(!done){ done = true; res(v); } };
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = ML_CSS;
+    document.head.appendChild(css);
+    const sc = document.createElement('script');
+    sc.src = ML_JS; sc.async = true;
+    sc.onload = () => fin(!!window.maplibregl);
+    sc.onerror = () => fin(false);
+    setTimeout(() => fin(!!window.maplibregl), 8000);
+    document.head.appendChild(sc);
+  });
+  return _ml;
+}
+function box(map){ return map.getContainer(); }
 function mapTiles(map){
   const L = window.L;
-  L.tileLayer(MAP_IMG, {maxZoom: 19, attribution: MAP_ATTR}).addTo(map);
-  L.tileLayer(MAP_ROAD, {maxZoom: 19}).addTo(map);
-  L.tileLayer(MAP_NAMES, {maxZoom: 19}).addTo(map);
+  try{ map.attributionControl.setPrefix(false); }catch(e){}
+  const el = box(map);
+  /* بنفتح الخريطة فورًا ببلاطات Esri الداكنة، ولما الـvector تتحمل بنستبدلها. */
+  el.classList.add('mapraster');
+  const tile = L.tileLayer(MAP_BASE, {minZoom: MAP_MIN, maxZoom: 19, maxNativeZoom: 14, attribution: MAP_ATTR_ESRI}).addTo(map);
+  mapLabels(map);
+  loadMaplibre().then(ok => {
+    if(!ok || !window.MAP_STYLE || !el.isConnected) return;
+    try{
+      if(el.querySelector('.gmap-layer')) return;
+      const g = document.createElement('div');
+      g.className = 'gmap-layer';
+      el.insertBefore(g, el.firstChild);
+      const c = map.getCenter();
+      const gl = new maplibregl.Map({container: g, style: window.MAP_STYLE,
+        center: [c.lng, c.lat], zoom: map.getZoom() - 1, interactive: false,
+        attributionControl: false, preserveDrawingBuffer: true});
+      window.__glm = gl;
+      el.classList.add('has-gl');
+      el.classList.remove('mapraster');
+      try{ map.removeLayer(tile); }catch(e){}
+      try{ map.attributionControl.removeAttribution(MAP_ATTR_ESRI); map.attributionControl.addAttribution(MAP_ATTR); }catch(e){}
+      const sync = () => { try{
+        const cc = map.getCenter();
+        gl.jumpTo({center: [cc.lng, cc.lat], zoom: map.getZoom() - 1});
+      }catch(e){} };
+      map.on('move zoom moveend zoomend resize', sync);
+      const rs = () => { try{ gl.resize(); }catch(e){} };
+      setTimeout(rs, 250); setTimeout(rs, 900); setTimeout(rs, 1800);
+    }catch(e){}
+  });
+}
+/* ===== أسماء الخريطة: إنجليزي، خط رفيع، المقاطعات CAPS ومسافات بين الحروف ===== */
+let routePts = [];
+const LBL_ABBR = [[/\s+Street\b/g,' St'],[/\s+Road\b/g,' Rd'],[/\s+Avenue\b/g,' Ave'],
+                  [/\s+Boulevard\b/g,' Blvd'],[/\s+Square\b/g,' Sq'],[/\s+Bridge\b/g,' Br']];
+function lblAbbr(n){ let s = n; for(const [re,to] of LBL_ABBR) s = s.replace(re, to); return s; }
+function mapLabels(map){
+  const boxEl = map.getContainer();
+  boxEl.querySelectorAll('.maplbl-pane').forEach(n => n.remove());
+  const pane = document.createElement('div');
+  pane.className = 'maplbl-pane';
+  boxEl.appendChild(pane);
+  try{ map.on('unload', () => { try{ pane.remove(); }catch(e){} }); }catch(e){}
+  const draw = () => {
+    const W = boxEl.clientWidth, H = boxEl.clientHeight;
+    if(!W || !H) return;
+    pane.innerHTML = '';
+    const rows = window.MAP_LABELS || [];
+    if(!rows.length) return;
+    const z = map.getZoom();
+    const boxRect = boxEl.getBoundingClientRect();
+    const obst = [];
+    document.querySelectorAll('.mapscreen .map-top, .mapscreen .map-sheet, .mapscreen .pin-cross, .mapscreen .map-chips .mchip')
+      .forEach(el => { const r = el.getBoundingClientRect(); if(r.width && r.height) obst.push([r.left, r.top, r.right, r.bottom]); });
+    const seg = (routePts.length === 2) ? routePts.map(p => map.latLngToContainerPoint(p)) : null;
+    const distSeg = (x, y) => {
+      if(!seg) return 999;
+      const A = seg[0], B = seg[1], vx = B.x - A.x, vy = B.y - A.y, wx = x - A.x, wy = y - A.y;
+      const LL = vx * vx + vy * vy, t = LL ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / LL)) : 0;
+      return Math.hypot(x - (A.x + t * vx), y - (A.y + t * vy));
+    };
+    const minCity = z < 12 ? [150, 46] : [130, 40];
+    const minDist = z < 12 ? [150, 44] : [104, 32];
+    const minSt = z >= 16 ? [104, 22] : [118, 26];
+    const maxSt = z >= 16 ? 18 : (z >= 14 ? 10 : 0);
+    const bounds = map.getBounds().pad(0.02);
+    const placed = [];
+    let stCount = 0;
+    const fits = (x, y, dx, dy) => {
+      for(const q of placed){ if(Math.abs(q[0] - x) < dx && Math.abs(q[1] - y) < dy) return false; }
+      return true;
+    };
+    const blocked = (x, y) => {
+      for(const o of obst){
+        const ox = x + boxRect.left, oy = y + boxRect.top;
+        if(ox > o[0] - 10 && ox < o[2] + 10 && oy > o[1] - 8 && oy < o[3] + 8) return true;
+      }
+      return false;
+    };
+    const add = (row, cls, dx, dy) => {
+      if(!bounds.contains([row[0], row[1]])) return false;
+      const p = map.latLngToContainerPoint([row[0], row[1]]);
+      if(p.x < 22 || p.x > W - 22 || p.y < 16 || p.y > H - 14) return false;
+      if(distSeg(p.x, p.y) < 22) return false;
+      if(blocked(p.x, p.y)) return false;
+      if(!fits(p.x, p.y, dx, dy)) return false;
+      const d = document.createElement('div');
+      d.className = 'maplbl ' + cls;
+      d.textContent = (cls === 's') ? lblAbbr(row[2]) : row[2].toUpperCase();
+      d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
+      pane.appendChild(d);
+      const r = d.getBoundingClientRect();
+      const rel = { l: r.left - boxRect.left, t: r.top - boxRect.top, r: r.right - boxRect.left, b: r.bottom - boxRect.top };
+      if(rel.l < 6 || rel.r > W - 6){ d.remove(); return false; }
+      for(const o of obst){
+        const ol = o[0] - boxRect.left, ot = o[1] - boxRect.top, orr = o[2] - boxRect.left, ob = o[3] - boxRect.top;
+        if(rel.r > ol - 6 && rel.l < orr + 6 && rel.b > ot - 4 && rel.t < ob + 4){ d.remove(); return false; }
+      }
+      placed.push([p.x, p.y]);
+      return true;
+    };
+    let total = 0;
+    for(const row of rows){
+      if(total >= 30) break;
+      if(/^parcel\b/i.test(row[2])) continue;
+      const k = row[3];
+      if(k === 0){ if(add(row, 'c', minCity[0], minCity[1])) total++; }
+      else if(k === 1){ if(add(row, 'd', minDist[0], minDist[1])) total++; }
+      else { if(stCount < maxSt && add(row, 's', minSt[0], minSt[1])){ stCount++; total++; } }
+    }
+  };
+  map.on('moveend zoomend resize', draw);
+  draw();
 }
 function mapPinIcon(cls, glyph, cap){
   /* الدبوس 34×34 — مش هيشيل اسم زي «Sigma Base»، فبنحط رمز صغير جوه الدبوس
@@ -1607,6 +1744,10 @@ function scrMap(tripId){
   return `<div class="mapscreen">
     <div id="fmap"></div>
     ${back}
+    ${ready ? `<div class="map-chips">
+      <div class="mchip dest" onclick="A.tripSheet('${t.id}')"><div class="c-min"><b>${km.toFixed(1)}</b>كم</div><div class="c-txt">${esc(pinTitle(key))}</div><i class="c-chev">›</i></div>
+      <div class="mchip orig"><div class="c-txt">${SB_NAME}</div></div>
+    </div>` : ''}
     <div class="map-sheet">
       <div class="grab"></div>
       <div class="ot-row">
@@ -1664,7 +1805,7 @@ function centerOnFix(map, lat, lng, zoom){
 function killMap(){
   mapSeq++;
   if(activeMap){ try{ activeMap.remove(); }catch(e){} activeMap = null; }
-  myDot = null; mapRefit = null; pinFix = null;
+  myDot = null; mapRefit = null; pinFix = null; routePts = [];
 }
 /* ============ الشيت اللي بيتسحب (الخريطة الكاملة) ============ */
 let sheetDrag = null, attrResizeHooked = false, attrRO = null;
@@ -1751,18 +1892,19 @@ function drawTripMap(tripId){
   if(!t || !el) return;
   killMap();
   const seq = mapSeq;
-  loadLeaflet().then(ok => {
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => {
     if(seq !== mapSeq || !document.body.contains(el)) return;
     if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
     const L = window.L;
     const key = tripPinKey(t), a = pinFor('sb'), b = pinFor(key);
-    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, attributionControl:true}).setView([30.0444, 31.2357], 11);
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, attributionControl:true, minZoom: MAP_MIN}).setView(MAP_HOME, 13);
     activeMap = map; mapTiles(map);
     const pts = [];
     if(a){ L.marker([a.lat, a.lng], {icon: mapPinIcon('navy','<i class="ring"></i>', SB_NAME)}).addTo(map); pts.push([a.lat,a.lng]); }
     if(b){ L.marker([b.lat, b.lng], {icon: mapPinIcon('teal', '<i class="dotw"></i>')}).addTo(map); pts.push([b.lat,b.lng]); }
     if(pts.length === 2){
-      L.polyline(pts, {color:'#0B1B33', weight:4, opacity:.85, dashArray:'2 10', lineCap:'round'}).addTo(map);
+      routePts = pts;
+      L.polyline(pts, {color:'#FFFFFF', weight:7, opacity:1, lineCap:'round', lineJoin:'round'}).addTo(map);
     }
     const fit = () => {
       if(seq !== mapSeq || !activeMap) return;
@@ -1781,7 +1923,7 @@ function drawTripMap(tripId){
       } else if(pts.length === 1){
         map.setView(pts[0], 13);
       } else {
-        map.setView([30.0444, 31.2357], 11);
+        map.setView(MAP_HOME, 13);
       }
     };
     setTimeout(settle, 260);
@@ -1793,20 +1935,20 @@ function drawPinMap(key){
   if(!el) return;
   killMap();
   const seq = mapSeq;
-  loadLeaflet().then(ok => {
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => {
     if(seq !== mapSeq || !document.body.contains(el)) return;
     if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
     const L = window.L;
     const cur = pinFor(key);
-    const start = cur ? [cur.lat, cur.lng] : [30.0444, 31.2357];
-    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false}).setView(start, cur ? 15 : 11);
+    const start = cur ? [cur.lat, cur.lng] : MAP_HOME;
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, minZoom: MAP_MIN}).setView(start, cur ? 15 : 13);
     activeMap = map;
     mapTiles(map);
     const settlePin = () => {
       if(seq !== mapSeq) return;
       map.invalidateSize({pan:false});
       if(pinFix) centerOnFix(map, pinFix.lat, pinFix.lng, 17);
-      else map.setView(start, cur ? 15 : 11, {animate:false});
+      else map.setView(start, cur ? 15 : 13, {animate:false});
     };
     setTimeout(settlePin, 260);
     setTimeout(settlePin, 760);
@@ -2069,18 +2211,20 @@ function scrFuel(carId){
   const worst = (rows.length && rows[0].v >= FUEL_HIGH) ? rows[0] : null;
   const recent = (c0 ? fuelOf(c0.id) : fuelAll()).slice(0,6);
   const monthName = ARM[Number(mKey.slice(5,7)) - 1] || '';
+  const anyCar = c0 ? c0.id : ((S.cars[0] || {}).id || '');
+  const newHref = anyCar ? '#/fuel/' + anyCar + '/new' : '#/cars';
 
   if(!(S.fuel||[]).length){
     return `
     <div class="hdr"><div><h1>الوقود</h1><div class="sub">${esc(monthName)} · مفيش تعبئات لسه</div></div>
-      <div class="hdr-actions"><button class="icon-btn" onclick="A.go('#/fuel/${c0 ? c0.id : S.cars[0].id}/new')">${I.plus}</button></div></div>
+      <div class="hdr-actions"><button class="icon-btn" onclick="A.go('${newHref}')">${I.plus}</button></div></div>
     <div class="card"><div class="empty">سجّل أول تعبئة وهنحسب لك الاستهلاك لكل عربية لوحده.</div></div>
-    <button class="btn primary" style="margin-bottom:14px" onclick="A.go('#/fuel/${c0 ? c0.id : S.cars[0].id}/new')">${I.fuel} سجّل تعبئة</button>`;
+    <button class="btn primary" style="margin-bottom:14px" onclick="A.go('${newHref}')">${I.fuel} سجّل تعبئة</button>`;
   }
 
   return `
   <div class="hdr"><div><h1>الوقود</h1><div class="sub">${esc(monthName)} · ${(c0 ? 1 : carsWith.length) === 1 ? 'عربية واحدة' : (c0 ? 1 : carsWith.length) + ' عربيات'} · ${fmt(Math.round(tot.liters))} لتر</div></div>
-    <div class="hdr-actions"><button class="icon-btn" onclick="A.go('#/fuel/${c0 ? c0.id : S.cars[0].id}/new')">${I.plus}</button></div></div>
+    <div class="hdr-actions"><button class="icon-btn" onclick="A.go('${newHref}')">${I.plus}</button></div></div>
   <div class="chips">${['الكل'].concat(S.cars.map(c => c.plate)).map(pl => `<button class="chip ${pl === (c0 ? c0.plate : 'الكل') ? 'on' : ''}" onclick="A.go('${pl === 'الكل' ? '#/fuel' : "#/fuel/" + (S.cars.find(x => x.plate === pl) || {}).id}')">${esc(pl)}</button>`).join('')}</div>
   <div class="hero">
     <div class="hero-top"><span class="hero-chip" style="background:rgba(47,191,168,.22);color:#8FE3D4">متوسط الاستهلاك</span><span class="hero-lbl">${c0 ? esc(c0.plate) : 'الشهر ده'}</span></div>
@@ -2103,7 +2247,7 @@ function scrFuel(carId){
       <div class="split" style="margin-top:6px"><span class="mini">${cons != null ? cons.toFixed(1) + ' لتر / 100 كم' : ''}</span><button class="del-link" onclick="A.fuelDel('${f.id}')">حذف</button></div>
     </div></div>`;
   }).join('')}</div>` : `<div class="card"><div class="empty">مفيش تعبئات للعربية دي</div></div>`}
-  <button class="btn primary" style="margin-bottom:14px" onclick="A.go('#/fuel/${c0 ? c0.id : S.cars[0].id}/new')">${I.fuel} سجّل تعبئة</button>`;
+  <button class="btn primary" style="margin-bottom:14px" onclick="A.go('${newHref}')">${I.fuel} سجّل تعبئة</button>`;
 }
 
 function scrFuelForm(carId){
@@ -2765,32 +2909,82 @@ async function scanStart(){
   const v = document.getElementById('scanVid');
   const msg = document.getElementById('scanMsg');
   if(!v) return;
+  const say = t => { if(msg) msg.textContent = t; };
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    say('المتصفح ده مش بيفتح الكاميرا — اكتب رقم اللوحة تحت');
+    return;
+  }
   try{
-    _scanStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}});
+    _scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false});
+  }catch(e){
+    const n = (e && e.name) || '';
+    if(n === 'NotAllowedError' || n === 'SecurityError')
+      say('الكاميرا مرفوضة — اسمح بالكاميرا للتطبيق من إعدادات الموبايل، أو اكتب رقم اللوحة تحت');
+    else if(n === 'NotFoundError' || n === 'OverconstrainedError')
+      say('مفيش كاميرا على الجهاز ده — اكتب رقم اللوحة تحت');
+    else if(n === 'NotReadableError' || n === 'AbortError')
+      say('الكاميرا مشغولة بتطبيق تاني — اقفله وجرّب تاني');
+    else
+      say('الكاميرا مش متاحة — اكتب رقم اللوحة أو اختار العربية');
+    return;
+  }
+  try{
+    v.setAttribute('playsinline', '');
+    v.muted = true;
     v.srcObject = _scanStream;
     await v.play().catch(() => {});
-    if(msg) msg.textContent = 'وجّه الكاميرا على اللوحة';
-    if('BarcodeDetector' in window){
+  }catch(e){}
+  say('وجّه الكاميرا على كود الـQR');
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d', {willReadFrequently: true});
+  const hit = val => {
+    const digits = String(val == null ? '' : val).replace(/[^0-9]/g, '');
+    if(!digits) return false;
+    const c = S.cars.find(x => {
+      const p = String(x.plate || '').replace(/[^0-9]/g, '');
+      return p && digits.indexOf(p) >= 0;
+    });
+    if(c){ scanStop(); toast('لقيناها: ' + c.plate); A.go('#/car/' + c.id); return true; }
+    return false;
+  };
+  /* ١) BarcodeDetector لو المتصفح فيه (كروم على أندرويد) */
+  if('BarcodeDetector' in window){
+    try{
       const det = new window.BarcodeDetector({formats: ['qr_code', 'code_128']});
       _scanTimer = setInterval(async () => {
         try{
           const codes = await det.detect(v);
-          if(codes && codes.length && codes[0].rawValue){
-            const val = String(codes[0].rawValue);
-            const c = S.cars.find(x => String(x.plate).replace(/[^0-9]/g, '').length && val.indexOf(String(x.plate).replace(/[^0-9]/g, '')) >= 0);
-            if(c){ scanStop(); toast('لقيناها: ' + c.plate); A.go('#/car/' + c.id); }
-          }
+          if(codes && codes.length && codes[0].rawValue) hit(codes[0].rawValue);
         }catch(e){}
-      }, 700);
-    } else if(msg){
-      msg.textContent = 'الكاميرا شغالة — قراءة QR محتاجة متصفح أحدث، استخدم رقم اللوحة تحت';
-    }
-  }catch(e){
-    if(msg) msg.textContent = 'الكاميرا مش متاحة — اكتب رقم اللوحة أو اختار العربية';
+      }, 600);
+      return;
+    }catch(e){}
   }
+  /* ٢) قارئ QR جوه التطبيق (jsQR) — بيشتغل في WebView وسفاري كمان */
+  if(!window.jsQR){
+    say('قارئ الـQR مش محمّل — اقفل التطبيق وافتحه تاني، أو اكتب رقم اللوحة تحت');
+    return;
+  }
+  const tick = () => {
+    if(!_scanStream) return;
+    try{
+      if(v.readyState >= 2 && v.videoWidth){
+        const w = Math.min(v.videoWidth, 480);
+        const h = Math.max(1, Math.round(v.videoHeight * (w / v.videoWidth)));
+        if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+        ctx.drawImage(v, 0, 0, w, h);
+        const img = ctx.getImageData(0, 0, w, h);
+        const res = window.jsQR(img.data, w, h, {inversionAttempts: 'dontInvert'});
+        if(res && res.data && hit(res.data)) return;
+      }
+    }catch(e){}
+    _scanTimer = setTimeout(tick, 160);
+  };
+  tick();
 }
 function scanStop(){
-  if(_scanTimer){ clearInterval(_scanTimer); _scanTimer = null; }
+  if(_scanTimer){ clearInterval(_scanTimer); clearTimeout(_scanTimer); _scanTimer = null; }
   if(_scanStream){ try{ _scanStream.getTracks().forEach(t => t.stop()); }catch(e){} _scanStream = null; }
 }
 
