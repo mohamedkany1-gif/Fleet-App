@@ -44,6 +44,14 @@ const I = {
   clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.8"/></svg>',
   cube:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="m4 8 8 4.4L20 8"/><path d="M12 12.4v8"/></svg>',
   wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.5 9.5a12 12 0 0 1 15 0"/><path d="M7.5 12.8a8 8 0 0 1 9 0"/><path d="M10.3 16a4 4 0 0 1 3.4 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/></svg>',
+  tracker:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="10" width="11" height="8" rx="2.6"/><path d="M9.6 6.6a4 4 0 0 1 4.8 0"/><path d="M7.6 4.3a7 7 0 0 1 8.8 0"/><circle cx="12" cy="14" r="1.1" fill="currentColor" stroke="none"/></svg>',
+  warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 21 19.5H3z"/><path d="M12 9.6v4.2"/><circle cx="12" cy="16.6" r=".95" fill="currentColor" stroke="none"/></svg>',
+  filetext:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h6.4L18.5 8.6v11.9h-11.5z"/><path d="M13.4 3.5v5.1h5.1"/><path d="M9.4 12.6h6.2M9.4 16h6.2"/></svg>',
+  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v6c0 4.2-3 7.1-7 8.6-4-1.5-7-4.4-7-8.6V6z"/><path d="M8.9 11.9l2.2 2.2 4.1-4.3"/></svg>',
+  people:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.2" cy="8.4" r="2.9"/><path d="M3.8 19.6c0-3 2.4-5.4 5.4-5.4s5.4 2.4 5.4 5.4"/><path d="M15.9 5.9a2.9 2.9 0 0 1 0 5.4"/><path d="M17.3 14.5c1.8.8 3 2.6 3 5.1"/></svg>',
+  zone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2.3"><path d="M4.6 8.3 11.2 4.6l8.2 3.3v7.5l-7.4 4.1-7.4-4z"/></svg>',
+  map2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.6 3.6 6.9v12.5L9 17.1l6 2.3 5.4-2.3V4.6L15 6.9z"/><path d="M9 4.6v12.5M15 6.9v12.5"/><circle cx="12" cy="11" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.4 18.5a4.2 4.2 0 0 0 .3-8.4 6 6 0 0 0-11.4 1.6A3.6 3.6 0 0 0 7 18.5z"/></svg>',
   out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H15"/><path d="M18 12H9.5"/><path d="m15.5 8.5 3.5 3.5-3.5 3.5"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 3.5h7L18 8v12.5H6.5z"/><path d="M13.5 3.5V8H18"/></svg>',
   dots:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>',
@@ -261,12 +269,14 @@ function render(){
   else if(r.name === 'login'){ html = scrLogin(); tab = ''; }
   else { html = scrHome(); tab = 'home'; }
   const app = $('#app');
-  app.innerHTML = html;
+  app.innerHTML = html + '';
+  try{ const strip = statusStrip(); if(strip) app.insertAdjacentHTML('afterbegin', strip); }catch(e){}
   const isLogin = r.name === 'login';
   document.body.classList.toggle('login-mode', isLogin);
   app.classList.toggle('login-mode', isLogin);
   document.body.classList.toggle('has-savebar', r.name === 'new' || (r.name === 'maint' && r.sub === 'new') || (r.name === 'fuel' && r.sub === 'new') || (r.name === 'docs' && (r.sub === 'new' || r.id === 'new')) || (r.name === 'handover' && r.sub === 'new') || (r.name === 'viol' && (r.sub === 'new' || r.id === 'new')) || (r.name === 'book' && (r.sub === 'new' || r.id === 'new')) || (r.name === 'zones' && r.id === 'new'));
   app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade');
+  try{ const N = nativeBridge(); if(N && N.setStatusBar){ const dark = (r.name === 'map' || r.name === 'pin' || r.name === 'track'); N.setStatusBar(dark ? 'light' : 'dark'); } }catch(e){}
   renderDock(tab);
   window.scrollTo(0, 0);
   if(r.name === 'scan') setTimeout(() => scanStart(), 60);
@@ -668,7 +678,12 @@ function scrLogin(){
         <div class="lginp${bad?' bad':''}">${LGI.lock}<input id="lg_pass" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" value="${esc(LG.pass)}" oninput="A.lgType()"><button class="eye" type="button" onclick="A.lgEye()">${LGI.eye}</button></div></div>
       ${LG.err ? `<div class="lg-err ${LG.kind==='net'?'net':'bad'}">${LG.kind==='net'?LGI.wifioff:LGI.alert}<div>${esc(LG.err)}</div></div>` : ''}
       <button class="btn primary${(LG.email && LG.pass) || LG.kind==='net' ? '' : ' off'}" id="lg_go" onclick="A.login()">${LGI.arrow}${LG.kind==='net'?'جرّب تاني':'تسجيل الدخول'}</button>
-      <div class="lg-note">بياناتك على سيرفر الشركة</div>
+      ${(() => { try{
+        const was = localStorage.getItem('fleet.wasCloud');
+        const n = (S.cars||[]).length, m = (S.trips||[]).length;
+        if(!was || (!n && !m)) return '<div class="lg-note">بياناتك على سيرفر الشركة</div>';
+        return '<div class="lg-note" style="color:#B8791F;font-weight:800">الجلسة انتهت — بياناتك محفوظة على الموبايل (' + n + ' عربية · ' + m + ' مشوار) وهتتزامن أول ما تدخل</div>';
+      }catch(e){ return '<div class="lg-note">بياناتك على سيرفر الشركة</div>'; } })()}
     </div>
     <div class="lg-foot">مش عندك حساب؟ <b>كلّم مسؤول الشركة</b></div>
   </div>`;
@@ -679,22 +694,22 @@ function scrMe(){
   const me = S.settings.me || {};
   const rows1 = [
     ['العربيات والسواقين', `${S.cars.length} عربيات · ${S.drivers.length} سواقين`, 'car', "A.go('#/cars')"],
-    ['المواقع', `${S.sites.length} مواقع مسجلة`, 'pin', "A.sitesSheet()"],
+    ['المواقع', `${S.sites.length} مواقع مسجلة`, 'map2', "A.sitesSheet()"],
     ['الاتصال بالسيرفر', CLOUD.mode === 'cloud' ? ('متصل · ' + (CLOUD.email || '')) : CLOUD_MSG, 'wifi', "A.cloudSheet()", CLOUD.mode === 'cloud' ? 'متصل' : 'محلي'],
-    ['ربط أجهزة التتبع', 'بيانات الشركة لسه مش متسجلة', 'wifi', "A.trackInfo()", 'هيتربط'],
+    ['ربط أجهزة التتبع', 'بيانات الشركة لسه مش متسجلة', 'tracker', "A.trackInfo()", 'هيتربط'],
     ['إعدادات السهر والوقت الإضافي', `بداية الوقت الإضافي ${t12(S.settings.otStart)}`, 'clock', "A.otSettings()"],
     ['التنبيهات', 'مشاوير · سهر · صيانة', 'bell', "A.notify()"],
     ['الوقود والاستهلاك', `${(S.fuel||[]).length} تعبئة · ${S.cars.length} عربيات`, 'fuel', "A.go('#/fuel')"],
-    ['الورق والتنبيهات', `${(S.docs||[]).length} مستند · ${(S.docs||[]).filter(d => docDays(d) <= 14).length} محتاج تصرف`, 'file', "A.go('#/docs')"],
-    ['المخالفات', `${(S.viol||[]).filter(v => !v.paid).length} غير مسددة · ${fmt((S.viol||[]).filter(v => !v.paid).reduce((a,v) => a + Number(v.amount||0), 0))} ج`, 'bell', "A.go('#/viol')"],
+    ['الورق والتنبيهات', `${(S.docs||[]).length} مستند · ${(S.docs||[]).filter(d => docDays(d) <= 14).length} محتاج تصرف`, 'filetext', "A.go('#/docs')"],
+    ['المخالفات', `${(S.viol||[]).filter(v => !v.paid).length} غير مسددة · ${fmt((S.viol||[]).filter(v => !v.paid).reduce((a,v) => a + Number(v.amount||0), 0))} ج`, 'warn', "A.go('#/viol')"],
     ['تقرير الشهر', `${monthTrips(null).length} مشوار · ${fmt(monthKm(null))} كم`, 'chart', "A.go('#/report')"],
     ['حجز عربية', `${(S.book||[]).filter(b => b.status === 'مستنية').length} طلب مستني الموافقة`, 'cal', "A.go('#/book')"],
     ['بحث بالاسم أو الكاميرا', 'مواقع · عربيات · مشاوير', 'search', "A.go('#/search')"],
-    ['السواقين', `${S.drivers.length} سواقين · ${S.drivers.filter(d => drvOpenTrip(d.id)).length} على مشوار`, 'user', "A.go('#/drivers')"],
-    ['المناطق والتنبيهات', `${(S.zones||[]).length} مناطق · تنبيه دخول وخروج`, 'pin', "A.go('#/zones')"]
+    ['السواقين', `${S.drivers.length} سواقين · ${S.drivers.filter(d => drvOpenTrip(d.id)).length} على مشوار`, 'people', "A.go('#/drivers')"],
+    ['المناطق والتنبيهات', `${(S.zones||[]).length} مناطق · تنبيه دخول وخروج`, 'zone', "A.go('#/zones')"]
   ];
   const rows2 = [
-    ['النسخ الاحتياطي', 'نسخة على الموبايل', 'file', "A.backup()"],
+    ['النسخ الاحتياطي', 'نسخة على الموبايل', 'shield', "A.backup()"],
     ['عن البرنامج', `الإصدار ${S.settings.version || '1.0'}`, 'dots', "A.about()"]
   ];
   const rowHtml = r => `<div class="row-i" onclick="${r[3]}">
@@ -928,6 +943,12 @@ const A = {
   close(){ closeSheet(); },
   doConfirm(){ const f = pending; pending = null; closeSheet(); if(f) f(); },
   notify(){ toast('مفيش تنبيهات جديدة'); },
+  retryPush(){
+    const n = pendingOnPhone();
+    if(!n) return toast('كله متأكد على السيرفر');
+    toast('بيحاول يرفع ' + n + ' عنصر…');
+    try{ FleetCloud.pushNow(S).then(() => render()).catch(() => {}); }catch(e){}
+  },
   search(v){ V.q = v; render(); const el = $('#q'); if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} } },
   carFilter(f){ V.carFilter = f; render(); },
   tripFilter(f){ V.tripFilter = f; render(); },
@@ -1094,7 +1115,17 @@ const A = {
   trackInfo(){ trackInfo(); },
   backup(){ backup(); },
   download(){
-    const blob = new Blob([JSON.stringify(S, null, 1)], {type:'application/json'});
+    const name = 'fleet-backup-' + dkey() + '.json';
+    const txt = JSON.stringify(S, null, 1);
+    const N = nativeBridge();
+    if(N && N.saveFile){
+      try{
+        const r = N.saveFile(name, b64utf8(txt));
+        if(String(r).indexOf('ok') === 0) return toast('نزلت النسخة في مجلد التنزيلات');
+        return toast('مش قادر أحفظ الملف: ' + String(r).replace('err:',''));
+      }catch(e){ return toast('مش قادر أحفظ الملف'); }
+    }
+    const blob = new Blob([txt], {type:'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'fleet-backup-' + dkey() + '.json';
@@ -1119,7 +1150,7 @@ const A = {
       const r = await FleetCloud.signIn(email, pass);
       if(!r || !r.ok) return say((r && r.msg) || 'مش قادر أدخل');
       CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = email; CLOUD_MSG = 'متصل بالسيرفر';
-      S = Object.assign({}, S, FleetCloud.mapAll(r.data));
+      applyRemote(FleetCloud.mapAll(r.data));
       if(!S.settings) S.settings = load().settings;
       closeSheet(); render(); toast('متصل — البيانات بقت من السيرفر');
     }catch(e){
@@ -1156,11 +1187,11 @@ const A = {
       render(); return;
     }
     CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = LG.email; CLOUD_MSG = 'متصل بالسيرفر';
-    S = Object.assign({}, S, FleetCloud.mapAll(r.data));
+    applyRemote(FleetCloud.mapAll(r.data));
     if(!S.settings) S.settings = load().settings;
     try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){}
     LG.email = ''; LG.pass = ''; LG.err = ''; LG.kind = '';
-    FleetCloud.onRemote = data => { S = Object.assign({}, S, data); render(); };
+    FleetCloud.onRemote = data => { applyRemote(data); render(); };
     location.hash = '#/home'; render(); toast('متصل — البيانات بقت من السيرفر');
   },
   async cloudOut(){
@@ -1349,6 +1380,7 @@ Object.assign(A, {
   hoPhotos(id){ const h = (S.handover||[]).find(x => x.id === id); if(h) loadPhotos(h); },
   reportPick(carId){ V.reportCar = carId; render(); },
   reportPrint(carId){ monthReportPdf(carId); },
+  reportShare(carId){ monthReportPdf(carId, true); },
   bookFilter(k){ V.bookFilter = k; render(); },
   bookSet(k, v){ if(!BK) return; BK[k] = v; },
   bookEq(n){
@@ -1451,13 +1483,15 @@ Object.assign(A, {
     render();
   },
   eqAll(carId){
-    const t = equipTrip(carId); if(!t || !t.equip) return;
+    const t = equipTrip(carId);
+    if(!t) return toast('مفيش مشوار مسجل للعربية دي — سجّل مشوار الأول');
+    if(!t.equip || !t.equip.length) return toast('المشوار ده مخرجش معاه أي معدات');
     t.equip.forEach(e => { e.st = 'delivered'; e.at = new Date().toISOString(); });
     save(); toast('كل المعدات اتسجلت مسلّمة'); render();
   },
   eqDoc(carId){
     const t = equipTrip(carId);
-    if(!t) return;
+    if(!t) return toast('مفيش مشوار مسجل للعربية دي — سجّل مشوار الأول');
     const d = t.docRef;
     sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>إذن الصرف</h3>
       ${d ? `<div class="pick" style="margin-bottom:9px"><div class="ic">${I.file}</div><div style="flex:1"><div class="t1">${esc(d.doc_type || 'إذن')} ${esc(d.doc_no || '')}</div><div class="t2s">مربوط بمشوار ${shortD(t.date)}</div></div></div>`
@@ -1674,6 +1708,7 @@ let routePts = [];
 const LBL_ABBR = [[/\s+Street\b/g,' St'],[/\s+Road\b/g,' Rd'],[/\s+Avenue\b/g,' Ave'],
                   [/\s+Boulevard\b/g,' Blvd'],[/\s+Square\b/g,' Sq'],[/\s+Bridge\b/g,' Br']];
 function lblAbbr(n){ let s = n; for(const [re,to] of LBL_ABBR) s = s.replace(re, to); return s; }
+let _lblPrev = {};
 function mapLabels(map){
   const boxEl = map.getContainer();
   boxEl.querySelectorAll('.maplbl-pane').forEach(n => n.remove());
@@ -1737,10 +1772,13 @@ function mapLabels(map){
         if(rel.r > ol - 6 && rel.l < orr + 6 && rel.b > ot - 4 && rel.t < ob + 4){ d.remove(); return false; }
       }
       placed.push([p.x, p.y]);
+      _lblPrev[row[2]] = 1;
       return true;
     };
     let total = 0;
-    for(const row of rows){
+    const _prev = _lblPrev; _lblPrev = {};
+    const _order = rows.slice().sort((a, b) => (_prev[a[2]] ? 0 : 1) - (_prev[b[2]] ? 0 : 1));
+    for(const row of _order){
       if(total >= 30) break;
       if(/^parcel\b/i.test(row[2])) continue;
       const k = row[3];
@@ -1749,8 +1787,30 @@ function mapLabels(map){
       else { if(stCount < maxSt && add(row, 's', minSt[0], minSt[1])){ stCount++; total++; } }
     }
   };
-  map.on('moveend zoomend resize', draw);
+  /* الرسم على moveend/zoomend بس، مع throttle — مش على كل move */
+  let _pend = false, _t = null;
+  const schedule = () => {
+    if(_pend) return;
+    _pend = true;
+    requestAnimationFrame(() => { clearTimeout(_t); _t = setTimeout(() => { _pend = false; draw(); }, 110); });
+  };
+  /* أثناء السحب: الطبقة كلها بتتحرك مع الخريطة بترانسفورم — مفيش إعادة حساب */
+  let _ancLL = null, _ancPt = null;
+  const follow = () => {
+    if(!_ancLL || !_ancPt) return;
+    try{
+      const p2 = map.latLngToContainerPoint(_ancLL);
+      pane.style.transform = 'translate3d(' + Math.round(p2.x - _ancPt.x) + 'px,' + Math.round(p2.y - _ancPt.y) + 'px,0)';
+    }catch(e){}
+  };
+  const settle = () => { pane.style.transform = ''; schedule(); };
+  map.on('move', follow);
+  map.on('moveend zoomend resize', settle);
+  map.on('zoomstart', () => { pane.style.transform = ''; });
+  const _draw0 = draw;
+  map.on('moveend zoomend resize', () => { try{ _ancLL = map.getCenter(); _ancPt = map.latLngToContainerPoint(_ancLL); }catch(e){} });
   draw();
+  try{ _ancLL = map.getCenter(); _ancPt = map.latLngToContainerPoint(_ancLL); }catch(e){}
 }
 function mapPinIcon(cls, glyph, cap){
   /* الدبوس 34×34 — مش هيشيل اسم زي «Sigma Base»، فبنحط رمز صغير جوه الدبوس
@@ -2029,6 +2089,47 @@ function cloudMsg(reason){
     'no-tables':'الجداول لسه مش متعملة', 'not-member':'الحساب مش مضاف كعضو', 'denied':'الصلاحيات مش مظبوطة',
     'read-failed':'مش قادر يقرأ من السيرفر', 'connect-failed':'مش قادر يوصل للسيرفر'}[reason]) || 'البيانات على الموبايل';
 }
+/* ===== دمج بيانات السيرفر مع اللي على الموبايل — مش استبدال =====
+   أي عنصر محلي لسه ما اتأكدش إنه وصل للسيرفر بيفضل ظاهر.
+   الفراغ أو النقص في رد السيرفر مش حقيقة. */
+const REMOTE_KEYS = {cars:'fleet_cars', drivers:'fleet_drivers', sites:'fleet_sites', trips:'fleet_trips',
+  overtime:'fleet_overtime', maint:'fleet_maintenance', fuel:'fleet_fuel', docs:'fleet_documents',
+  handover:'fleet_handovers', viol:'fleet_violations', book:'fleet_bookings'};
+function applyRemote(data){
+  if(!data) return;
+  const out = Object.assign({}, S);
+  Object.keys(REMOTE_KEYS).forEach(k => {
+    const t = REMOTE_KEYS[k];
+    if(!Array.isArray(data[k])) return;
+    const remote = data[k];
+    const local = Array.isArray(S[k]) ? S[k] : [];
+    const rIds = {};
+    remote.forEach(x => { if(x && x.id) rIds[x.id] = 1; });
+    /* الفراغ مش حقيقة: رد سيرفر فاضي والموبايل فيه بيانات = بنسيب اللي على الموبايل */
+    if(!remote.length && local.length){ out[k] = local; return; }
+    let keep = [];
+    try{ keep = local.filter(x => x && x.id && !rIds[x.id] && !FleetCloud.confirmed(t, x.id)); }catch(e){ keep = []; }
+    out[k] = keep.length ? remote.concat(keep) : remote;
+  });
+  Object.keys(data).forEach(k => { if(!REMOTE_KEYS[k]) out[k] = data[k]; });
+  S = out;
+}
+function pendingOnPhone(){ try{ return FleetCloud.pendingRows(S) || 0; }catch(e){ return 0; } }
+/* شريط ثابت بيقول الحقيقة: إيه اللي على السيرفر وإيه اللي على الموبايل بس */
+function statusStrip(){
+  try{
+    if(parseHash().name === 'login') return '';
+    const p = pendingOnPhone();
+    /* المؤشر معناه حاجة واحدة بس: فيه سيرفر متصل وعنصر لسه ما وصلوش. من غير اتصال مفيش «مستني» */
+    if(p && CLOUD.mode === 'cloud') return `<div class="note" style="margin:10px 0 0;cursor:pointer" onclick="A.retryPush()">${I.cloud}`
+      + `<span><b>${p} حاجة على الموبايل بس</b> — لسه ما اتأكدتش على السيرفر. اضغط للمحاولة تاني.</span></div>`;
+    let was = '';
+    try{ was = localStorage.getItem('fleet.wasCloud') || ''; }catch(e){}
+    if(was && CLOUD.mode !== 'cloud') return `<div class="note" style="margin:10px 0 0;cursor:pointer" onclick="A.go('#/me')">${I.cloud}`
+      + `<span><b>مش متصل بالسيرفر</b> — كل اللي على الموبايل موجود، بس مش بيتزامن. ادخل من «حسابي».</span></div>`;
+  }catch(e){}
+  return '';
+}
 async function bootCloud(){
   if(!window.FleetCloud) return;
   let r = null;
@@ -2036,15 +2137,23 @@ async function bootCloud(){
   CLOUD.mode = r.mode || 'local'; CLOUD.reason = r.reason || ''; CLOUD.email = (r.user && r.user.email) || '';
   CLOUD_MSG = CLOUD.mode === 'cloud' ? 'متصل بالسيرفر' : cloudMsg(CLOUD.reason);
   if(CLOUD.mode === 'cloud'){
-    try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){}
+    try{ localStorage.removeItem(LOGOUT_KEY); localStorage.setItem('fleet.wasCloud','1'); }catch(e){}
     if(parseHash().name === 'login'){ location.hash = '#/home'; return; }
   }
   if(CLOUD.mode === 'cloud' && r.data){
-    S = Object.assign({}, S, r.data);
+    applyRemote(r.data);
     if(!S.settings) S.settings = load().settings;
   }
-  FleetCloud.onRemote = data => { S = Object.assign({}, S, data); render(); };
+  if(CLOUD.mode === 'cloud'){
+    try{ const p = pendingOnPhone(); if(p) FleetCloud.pushNow(S); }catch(e){}
+  }
+  FleetCloud.onRemote = data => { applyRemote(data); render(); };
   FleetCloud.onPhotos = () => { save(); render(); };
+  FleetCloud.onPushOk = () => { try{ render(); }catch(e){} };
+  FleetCloud.onPushFail = (t, msg) => {
+    const n = pendingOnPhone();
+    toast('الرفع للسيرفر فشل — البيانات محفوظة على الموبايل' + (n ? ' (' + n + ' عنصر مستني)' : ''));
+  };
   if(CLOUD.mode === 'cloud') FleetCloud.uploadPhotos(S);
   window.addEventListener('online', () => { if(CLOUD.mode === 'cloud') FleetCloud.uploadPhotos(S); });
   render();
@@ -2054,6 +2163,7 @@ function cloudSheet(){
   sheet(`<div class="grab"></div><button class="close" onclick="A.close()">${I.x}</button><h3>الاتصال بالسيرفر</h3>
     <div class="pick" style="margin-bottom:12px"><div class="ic">${I.wifi}</div>
       <div style="flex:1"><div class="t1">${on ? 'متصل' : 'مش متصل'}</div><div class="t2s">${esc(on ? (CLOUD.email || '') : CLOUD_MSG)}</div></div></div>
+    <div class="note" style="margin-bottom:12px">${I.cloud}<span>${pendingOnPhone() ? ('<b>' + pendingOnPhone() + ' حاجة على الموبايل بس</b> — مستنية الرفع') : '<b>كل حاجة متأكدة على السيرفر</b>'}</span></div>
     ${on ? `<button class="btn ghost" onclick="A.cloudOut()">تسجيل خروج من السيرفر</button>`
       : `<div class="field"><label>الإيميل</label><input id="c_email" type="email" inputmode="email" placeholder="name@example.com" style="direction:ltr;text-align:left"></div>
          <div class="field"><label>الباسورد</label><input id="c_pass" type="password" style="direction:ltr;text-align:left"></div>
@@ -2571,6 +2681,8 @@ function handoverPdf(carId){
   <body><h1>سجل الاستلام والتسليم — ${c.name} · ${c.plate}</h1><p>${d.name} · ${list.length} سجل · اتنزل ${dkey()}</p>
   <table><thead><tr><th>التاريخ</th><th>النوع</th><th>العداد</th><th>الوقود</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>${rows}</tbody></table>
   <script>window.onload=function(){window.print();}<\/script></body></html>`;
+  if(share && shareOut('fleet-report-' + c.plate + '-' + monthKey() + '.html', html)) return;
+  if(printOut(html)) return;
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
   document.body.appendChild(f);
@@ -2713,10 +2825,30 @@ function scrMonthReport(){
     <div class="split" style="margin-top:9px"><span class="k">الوقود</span><span class="v">${fmt(Math.round(tc.fuel.liters))} لتر · ${fmt(Math.round(tc.fuel.cost))} ج</span></div>
     <div class="split" style="margin-top:9px"><span class="k">الصيانة</span><span class="v">${fmt(tc.maint)} ج</span></div>
   </div>
-  <div class="btn-row" style="margin-bottom:14px"><button class="btn ghost" onclick="A.reportPrint('${top.id}')">${I.file} معاينة</button><button class="btn primary" onclick="A.reportPrint('${top.id}')">${I.out} مشاركة PDF</button></div>` : ''}`;
+  <div class="btn-row" style="margin-bottom:14px"><button class="btn ghost" onclick="A.reportPrint('${top.id}')">${I.file} معاينة</button><button class="btn primary" onclick="A.reportShare('${top.id}')">${I.out} مشاركة PDF</button></div>` : ''}`;
 }
 
-function monthReportPdf(carId){
+/* ===== إخراج الملفات: جسر أندرويد لو موجود، وإلا المتصفح ===== */
+function nativeBridge(){ try{ return (window.FleetNative && typeof window.FleetNative.saveFile === 'function') ? window.FleetNative : null; }catch(e){ return null; } }
+function b64utf8(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  const CH = 0x8000;
+  for(let i = 0; i < bytes.length; i += CH){ bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH)); }
+  return btoa(bin);
+}
+function printOut(html){
+  const N = nativeBridge();
+  if(N && N.printHtml){ try{ N.printHtml(html); toast('بيفتح معاينة الطباعة…'); return true; }catch(e){} }
+  return false;
+}
+function shareOut(name, html){
+  const N = nativeBridge();
+  if(N && N.shareFile){ try{ const r = N.shareFile(name, b64utf8(html), 'text/html'); if(String(r).indexOf('ok') === 0){ toast('بيجهز المشاركة…'); return true; } }catch(e){} }
+  return false;
+}
+
+function monthReportPdf(carId, share){
   const c = S.cars.find(x => x.id === carId) || S.cars[0]; if(!c) return;
   const d = drv(c.driverId);
   const trips = monthTrips(c.id).slice().sort((a,b) => a.date < b.date ? -1 : 1);
@@ -2730,6 +2862,7 @@ function monthReportPdf(carId){
   <div class="k"><div><b>${trips.length}</b><span>مشوار</span></div><div><b>${fmt(monthKm(c.id))}</b><span>كم</span></div><div><b>${ot.toFixed(1)}</b><span>ساعة إضافي</span></div><div><b>${fmt(Math.round(fuel.liters))}</b><span>لتر وقود</span></div><div><b>${fmt(maint)}</b><span>ج صيانة</span></div></div>
   <table><thead><tr><th>التاريخ</th><th>الوقت</th><th>الموقع</th><th>كم</th><th>معدات</th></tr></thead><tbody>${rows || '<tr><td colspan="5">مفيش مشاوير الشهر ده</td></tr>'}</tbody></table>
   <script>window.onload=function(){window.print();}<\/script></body></html>`;
+  if(printOut(html)) return;
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
   document.body.appendChild(f);
@@ -2869,8 +3002,9 @@ function scrEquip(carId){
   }).join('')}</div>` : `<div class="card"><div class="empty">${t ? 'المشوار ده مخرجش معاه أي معدات' : 'مفيش مشوار مسجل للعربية دي'}</div></div>`}
   <div class="note">${I.bell}<span>لو قطعة ما رجعتش، بتظهر هنا «ناقصة» وعلى مين.</span></div>
   <div class="btn-row" style="margin-bottom:14px">
-    <button class="btn ghost" onclick="A.eqDoc('${c.id}')">${I.file} الإذن</button>
-    <button class="btn primary" onclick="A.eqAll('${c.id}')">${I.check} تأكيد التسليم</button>
+    <button class="btn ghost${t ? '' : ' off'}" style="${t ? '' : 'opacity:.45'}" onclick="A.eqDoc('${c.id}')">${I.file} الإذن</button>
+    <button class="btn primary${t && eq.length ? '' : ' off'}" style="${t && eq.length ? '' : 'opacity:.45'}" onclick="A.eqAll('${c.id}')">${I.check} تأكيد التسليم</button>
+    ${t && eq.length ? '' : `<div class="mini" style="width:100%;text-align:center;color:var(--muted);font-weight:700;font-size:11.5px">مقفولين لحد ما يبقى للعربية مشوار بمعدات</div>`}
   </div>`;
 }
 
@@ -3273,5 +3407,11 @@ try{ _loggedOut = localStorage.getItem(LOGOUT_KEY) === '1'; }catch(e){}
 if(_loggedOut || !_hasSess) history.replaceState(null, '', '#/login');
 else if(!location.hash) history.replaceState(null, '', '#/home');
 render();
+window.addEventListener('error', e => {
+  try{ if(e && e.message) toast('خطأ: ' + String(e.message).slice(0, 90)); }catch(_){}
+});
+window.addEventListener('unhandledrejection', e => {
+  try{ const m = (e && e.reason && (e.reason.message || e.reason)) || ''; if(m) toast('خطأ: ' + String(m).slice(0, 90)); }catch(_){}
+});
 setTimeout(bootCloud, 30);
 })();

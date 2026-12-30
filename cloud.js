@@ -12,7 +12,25 @@ const cfg = window.FLEET_CONFIG || {};
 const hasCfg = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 let sb = null, user = null, mode = 'local', reason = hasCfg ? 'not-started' : 'no-config';
 const listeners = [];
-let pushed = {}, pushTimer = null, subbed = false, auditCols = true;
+const PUSHED_KEY = 'fleet.pushed.v1';
+function loadPushed(){ try{ const r = localStorage.getItem(PUSHED_KEY); if(r){ const o = JSON.parse(r); if(o && typeof o === 'object') return o; } }catch(e){} return {}; }
+function savePushed(){ try{ localStorage.setItem(PUSHED_KEY, JSON.stringify(pushed)); }catch(e){} }
+let pushed = loadPushed(), pushTimer = null, subbed = false, auditCols = true;
+let lastPushError = '';
+function confirmed(table, id){ return !!pushed[table + ':' + id]; }
+function pendingRows(S){
+  try{
+    const all = rowsOf(S); let n = 0;
+    for(const t of Object.keys(all)){
+      all[t].forEach(r => { if(isUuid(r.id) && pushed[t + ':' + r.id] === undefined) n++; });
+    }
+    return n;
+  }catch(e){ return 0; }
+}
+function reportFail(t, msg){
+  lastPushError = String(msg || '');
+  try{ if(window.FleetCloud && window.FleetCloud.onPushFail) window.FleetCloud.onPushFail(t, lastPushError); }catch(e){}
+}
 const OPTIONAL = ['fleet_maintenance', 'fleet_fuel', 'fleet_documents', 'fleet_handovers', 'fleet_violations', 'fleet_bookings'];
 
 const T_LIB = 8000;        /* تحميل المكتبة */
@@ -250,8 +268,9 @@ function rowsOf(S){
 function isUuid(v){ return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v); }
 
 async function push(S){
-  if(mode !== 'cloud' || !sb) return;
+  if(mode !== 'cloud' || !sb) return false;
   const all = rowsOf(S);
+  let allOk = true;
   for(const t of Object.keys(all)){
     const rows = all[t].filter(r => isUuid(r.id));
     const now = {};
@@ -268,8 +287,9 @@ async function push(S){
           const stripped = up.map(x => { const y = Object.assign({}, x); delete y.manual_by; delete y.manual_at; return y; });
           r = await withTimeout(sb.from(t).upsert(stripped), T_DATA, 'push');
         }
-        if(r.error) return;
+        if(r.error){ allOk = false; reportFail(t, (r.error && (r.error.message || r.error.details)) || 'رفض من السيرفر'); continue; }
         up.forEach(r0 => { pushed[t + ':' + r0.id] = now[r0.id]; });
+        savePushed();
       }
       if(gone.length){
         /* نفس الحماية: بنمسح بس اللي كان اترفع فعلًا (موجود في pushed) وبمعرّفات صحيحة */
@@ -279,8 +299,9 @@ async function push(S){
           if(!r.error) ids.forEach(id => { delete pushed[t + ':' + id]; });
         }
       }
-    }catch(e){ /* الشبكة بتقطع — المحلي بيفضل صح */ }
+    }catch(e){ allOk = false; reportFail(t, 'الشبكة قطعت: ' + ((e && e.message) || e)); }
   }
+  return allOk;
 }
 
 /* ---------- صور الاستلام والتسليم على Supabase Storage ---------- */
@@ -378,10 +399,34 @@ async function signPhoto(path){
   }catch(e){ return null; }
 }
 
+let pushBusy = false, pushAgain = false, curS = null, retryN = 0, retryTimer = null;
+const BACKOFF = [2000, 5000, 15000, 60000, 180000, 300000];
 function queuePush(S){
+  curS = S;
   if(mode !== 'cloud') return;
-  clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { push(S); }, 700);
+  if(pushBusy){ pushAgain = true; return; }   /* دمج التعديلات اللي بتحصل أثناء الرفع */
+  pushNow(S);
+}
+function pushNow(S){
+  if(S) curS = S;
+  if(mode !== 'cloud' || !sb) return Promise.resolve(false);
+  if(pushBusy){ pushAgain = true; return Promise.resolve(false); }
+  pushBusy = true; pushAgain = false;
+  return push(curS).then(ok => {
+    pushBusy = false;
+    if(ok){ retryN = 0; clearTimeout(retryTimer); try{ localStorage.removeItem('fleet.retry'); }catch(e){} 
+      try{ if(window.FleetCloud && window.FleetCloud.onPushOk) window.FleetCloud.onPushOk(); }catch(e){}
+    } else { scheduleRetry(); }
+    if(pushAgain){ pushAgain = false; return pushNow(curS); }
+    return ok;
+  }).catch(() => { pushBusy = false; scheduleRetry(); return false; });
+}
+function scheduleRetry(){
+  retryN = Math.min(retryN + 1, 6);
+  const d = BACKOFF[retryN - 1] || 300000;
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => { try{ if(mode === 'cloud') pushNow(curS); }catch(e){} }, d);
+  try{ localStorage.setItem('fleet.retry', JSON.stringify({n:retryN, at:Date.now() + d})); }catch(e){}
 }
 
 /* ---------- auth ---------- */
@@ -476,12 +521,12 @@ window.FleetCloud = {
       if(p.error){ mode='local'; reason=p.error; return info(); }
       mode = 'cloud'; reason = '';
       const mapped = mapAll(p.data);
-      subscribe(() => { window.FleetCloud.onRemote && window.FleetCloud.onRemote(mapped); });
+      subscribe(fresh => { window.FleetCloud.onRemote && window.FleetCloud.onRemote(fresh || mapped); });
       return Object.assign(info(), {data: mapped});
     }catch(e){ mode='local'; reason='connect-failed'; return info(); }
   },
-  info, pull, signIn, signOut, queuePush, mapAll, isUuid, libReady, hm, iso,
+  info, pull, signIn, signOut, queuePush, pushNow, pendingRows, confirmed, mapAll, isUuid, libReady, hm, iso,
   uploadPhotos, signPhoto, signPhotos, bucket: BUCKET, onPhotos: null, hasSession: hasStoredSession,
-  onRemote: null
+  onRemote: null, onPushFail: null, onPushOk: null
 };
 })();
