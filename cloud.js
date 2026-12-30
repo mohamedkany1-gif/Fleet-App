@@ -78,6 +78,16 @@ function withTimeout(p, ms, label){
     );
   });
 }
+function hasStoredSession(){
+  try{
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i) || '';
+      if(/^sb-.*-auth-token$/.test(k)) return true;
+    }
+  }catch(e){}
+  return false;
+}
+
 function libReady(){ return !!(window.supabase && window.supabase.createClient); }
 
 function loadLib(timeout){
@@ -88,10 +98,18 @@ function loadLib(timeout){
     let done = false;
     const fin = v => { if(!done){ done = true; res(v); } };
     const sc = document.createElement('script');
-    sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    /* المكتبة محلية وبتتحمّل أول ما نحتاج السيرفر بس — مش مع فتح التطبيق */
+    sc.src = 'supabase.js';
     sc.async = true;
     sc.onload = () => fin(libReady());
-    sc.onerror = () => fin(false);
+    sc.onerror = () => {
+      const c = document.createElement('script');
+      c.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+      c.async = true;
+      c.onload = () => fin(libReady());
+      c.onerror = () => fin(false);
+      document.head.appendChild(c);
+    };
     setTimeout(() => fin(libReady()), timeout);
     document.head.appendChild(sc);
   });
@@ -253,7 +271,14 @@ async function push(S){
         if(r.error) return;
         up.forEach(r0 => { pushed[t + ':' + r0.id] = now[r0.id]; });
       }
-      for(const k of gone){ const id = k.slice(t.length+1); await withTimeout(sb.from(t).delete().eq('id', id), T_DATA, 'push'); delete pushed[k]; }
+      if(gone.length){
+        /* نفس الحماية: بنمسح بس اللي كان اترفع فعلًا (موجود في pushed) وبمعرّفات صحيحة */
+        const ids = gone.map(k => k.slice(t.length+1)).filter(isUuid);
+        if(ids.length){
+          const r = await withTimeout(sb.from(t).delete().in('id', ids), T_DATA, 'push');
+          if(!r.error) ids.forEach(id => { delete pushed[t + ':' + id]; });
+        }
+      }
     }catch(e){ /* الشبكة بتقطع — المحلي بيفضل صح */ }
   }
 }
@@ -288,19 +313,57 @@ async function uploadPhotos(S){
   }));
   if(!todo.length) return 0;
   upBusy = true;
-  let done = 0;
-  try{
-    for(const x of todo){
+  let done = 0, stop = false;
+  const queue = todo.slice();
+  const worker = async () => {
+    while(!stop){
+      const x = queue.shift();
+      if(!x) return;
       const ok = await uploadOne(x.h, x.i);
       if(ok) done++;
-      else break;
+      else { stop = true; return; }   /* أول فشل يوقّف اللي بعده زي الأول */
     }
+  };
+  try{
+    const n = Math.min(3, queue.length);
+    await Promise.all(Array.from({length: n}, worker));
   } finally { upBusy = false; }
   if(done){
     try{ window.FleetCloud.onPhotos && window.FleetCloud.onPhotos(); }catch(e){}
     queuePush(S);
   }
   return done;
+}
+
+/* روابط موقّعة لكل الصور المطلوبة في طلب واحد بدل طلب لكل صورة.
+   لو الدالة الجماعية مش موجودة أو رجّعت خطأ، بنرجع للطلب الفردي. */
+async function signPhotos(paths){
+  const out = {};
+  const need = [];
+  (paths || []).forEach(p => {
+    if(!p) return;
+    if(signed[p] && signed[p].exp > Date.now() + 60000) out[p] = signed[p].url;
+    else if(need.indexOf(p) < 0) need.push(p);
+  });
+  if(!need.length) return out;
+  if(mode !== 'cloud' || !sb) return out;
+  const remember = (path, url) => { if(path && url){ signed[path] = {url: url, exp: Date.now() + 3600 * 1000}; out[path] = url; } };
+  try{
+    const st = sb.storage.from(BUCKET);
+    if(typeof st.createSignedUrls === 'function'){
+      const r = await withTimeout(st.createSignedUrls(need, 3600), T_DATA, 'sign');
+      const list = (r && !r.error && r.data) || null;
+      if(list && list.length){
+        list.forEach(x => { if(x && x.signedUrl) remember(x.path, x.signedUrl); });
+      }
+    }
+  }catch(e){ /* بنكمل بالفردي تحت */ }
+  for(const p of need){
+    if(out[p]) continue;
+    const u = await signPhoto(p);
+    if(u) out[p] = u;
+  }
+  return out;
 }
 
 async function signPhoto(path){
@@ -391,6 +454,8 @@ function subscribe(cb){
 window.FleetCloud = {
   init: async function(){
     if(!hasCfg){ mode='local'; reason='no-config'; return info(); }
+    /* مفيش جلسة محفوظة = مفيش داعي نحمّل مكتبة السيرفر (٥٦ كيلو) مع الفتح */
+    if(!libReady() && !hasStoredSession()){ mode='local'; reason='no-session'; return info(); }
     if(!libReady()){
       const ok = await loadLib(T_LIB);
       if(!ok){ mode='local'; reason='no-lib'; return info(); }
@@ -416,7 +481,7 @@ window.FleetCloud = {
     }catch(e){ mode='local'; reason='connect-failed'; return info(); }
   },
   info, pull, signIn, signOut, queuePush, mapAll, isUuid, libReady, hm, iso,
-  uploadPhotos, signPhoto, bucket: BUCKET, onPhotos: null,
+  uploadPhotos, signPhoto, signPhotos, bucket: BUCKET, onPhotos: null, hasSession: hasStoredSession,
   onRemote: null
 };
 })();

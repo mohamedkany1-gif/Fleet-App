@@ -1541,6 +1541,41 @@ function loadLeaflet(){
   });
   return _leaf;
 }
+/* ===== تحميل عند الحاجة: ملفات الخريطة والقارئ مش بتتحمّل مع فتح التطبيق ===== */
+let _mass = null, _scan = null;
+function loadMapAssets(){
+  if(_mass) return _mass;
+  const one = (src, ok) => new Promise(res => {
+    if(ok()) return res(true);
+    const sc = document.createElement('script');
+    sc.src = src; sc.async = true;
+    let done = false;
+    const fin = v => { if(!done){ done = true; res(v); } };
+    sc.onload = () => fin(ok());
+    sc.onerror = () => fin(false);
+    setTimeout(() => fin(ok()), 8000);
+    document.head.appendChild(sc);
+  });
+  _mass = one('mapstyle.js', () => !!window.MAP_STYLE)
+    .then(() => one('maplabels.js', () => !!window.MAP_LABELS));
+  return _mass;
+}
+function loadScanner(){
+  if(_scan) return _scan;
+  _scan = new Promise(res => {
+    if(window.jsQR) return res(true);
+    const sc = document.createElement('script');
+    sc.src = 'jsqr.min.js'; sc.async = true;
+    let done = false;
+    const fin = v => { if(!done){ done = true; res(v); } };
+    sc.onload = () => fin(!!window.jsQR);
+    sc.onerror = () => fin(false);
+    setTimeout(() => fin(!!window.jsQR), 8000);
+    document.head.appendChild(sc);
+  });
+  return _scan;
+}
+
 function pinsOf(){
   if(!S.pins) S.pins = {sb:null, sites:{}};
   if(!S.pins.sites) S.pins.sites = {};
@@ -1892,7 +1927,7 @@ function drawTripMap(tripId){
   if(!t || !el) return;
   killMap();
   const seq = mapSeq;
-  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => {
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => loadMapAssets().then(() => ok)).then(ok => {
     if(seq !== mapSeq || !document.body.contains(el)) return;
     if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
     const L = window.L;
@@ -1935,7 +1970,7 @@ function drawPinMap(key){
   if(!el) return;
   killMap();
   const seq = mapSeq;
-  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => {
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => loadMapAssets().then(() => ok)).then(ok => {
     if(seq !== mapSeq || !document.body.contains(el)) return;
     if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
     const L = window.L;
@@ -2409,7 +2444,14 @@ function photosPending(h){ return ((h.photoPaths || []).filter(Boolean).length) 
 async function loadPhotos(h){
   const paths = (h.photoPaths || []).filter(Boolean).filter(p => !PHOTO_URLS[p]);
   let got = 0;
-  for(const p of paths){ const u = await FleetCloud.signPhoto(p); if(u){ PHOTO_URLS[p] = u; got++; } }
+  if(!paths.length) return;
+  try{
+    /* طلب واحد لكل الصور بدل طلب لكل صورة */
+    const map = await FleetCloud.signPhotos(paths);
+    for(const p of paths){ if(map && map[p]){ PHOTO_URLS[p] = map[p]; got++; } }
+  }catch(e){
+    for(const p of paths){ const u = await FleetCloud.signPhoto(p); if(u){ PHOTO_URLS[p] = u; got++; } }
+  }
   if(got) render();
   else toast('مش قادر أجيب الصور دلوقتي — جرّب وانت متصل');
 }
@@ -2963,6 +3005,10 @@ async function scanStart(){
   }
   /* ٢) قارئ QR جوه التطبيق (jsQR) — بيشتغل في WebView وسفاري كمان */
   if(!window.jsQR){
+    say('بنجهّز قارئ الـQR…');
+    await loadScanner();
+  }
+  if(!window.jsQR){
     say('قارئ الـQR مش محمّل — اقفل التطبيق وافتحه تاني، أو اكتب رقم اللوحة تحت');
     return;
   }
@@ -3219,8 +3265,13 @@ function scrZoneAlerts(){
 /* ================= init ================= */
 S = load();
 window.addEventListener('hashchange', render);
-try{ if(localStorage.getItem(LOGOUT_KEY) === '1') history.replaceState(null, '', '#/login'); }catch(e){}
-if(!location.hash) history.replaceState(null, '', '#/home');
+/* أول فتح: مفيش جلسة محفوظة → شاشة الدخول. بعد كده بيفتح على الرئيسية على طول. */
+let _hasSess = false;
+try{ _hasSess = !!(window.FleetCloud && FleetCloud.hasSession && FleetCloud.hasSession()); }catch(e){}
+let _loggedOut = false;
+try{ _loggedOut = localStorage.getItem(LOGOUT_KEY) === '1'; }catch(e){}
+if(_loggedOut || !_hasSess) history.replaceState(null, '', '#/login');
+else if(!location.hash) history.replaceState(null, '', '#/home');
 render();
 setTimeout(bootCloud, 30);
 })();
