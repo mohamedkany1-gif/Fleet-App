@@ -16,54 +16,80 @@
     background:radial-gradient(120% 80% at 50% 34%, #16324F 0%, #0E2237 46%, #081522 100%);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;
-    transition:opacity .32s ease;opacity:1;
+    transition:opacity .30s ease;opacity:1;
   }
   #intro.out{opacity:0}
   #intro .glow{
-    position:absolute;left:50%;top:38%;width:340px;height:340px;transform:translate(-50%,-50%);
-    background:radial-gradient(circle, rgba(47,191,168,.20) 0%, rgba(47,191,168,.07) 42%, rgba(47,191,168,0) 70%);
-    animation:igl .9s ease-out .08s both;
+    position:absolute;left:50%;top:50%;width:360px;height:360px;margin:-180px 0 0 -180px;
+    background:radial-gradient(circle, rgba(47,191,168,.22) 0%, rgba(47,191,168,.08) 40%, rgba(47,191,168,0) 68%);
+    animation:igl .95s cubic-bezier(.16,1,.3,1) 0s both;
   }
   #intro .mark{
     position:relative;width:104px;height:104px;
-    filter:drop-shadow(0 16px 34px rgba(0,0,0,.5));
-    animation:imk .52s cubic-bezier(.2,.8,.2,1) 0s both;
+    filter:drop-shadow(0 18px 36px rgba(0,0,0,.55));
+    animation:imk .5s cubic-bezier(.16,1,.3,1) .04s both;
   }
   #intro .mark svg{display:block;width:104px;height:104px}
+  /* المربع يدخل، وبعده الشرطات الأربعة تترسم واحدة ورا التانية */
+  #intro .bg{transform-box:fill-box;transform-origin:center;animation:ibg .42s cubic-bezier(.16,1,.3,1) .05s both}
+  #intro .b1,#intro .b2,#intro .b3,#intro .b4{transform-box:fill-box;transform-origin:left center;animation:ibr .34s cubic-bezier(.2,.9,.25,1) both}
+  #intro .b1{animation-delay:.15s}
+  #intro .b2{animation-delay:.23s}
+  #intro .b3{animation-delay:.31s}
+  #intro .b4{animation-delay:.39s}
+  /* نور يمشي على الشرطة الفيروزي */
+  #intro .spark{
+    position:absolute;left:47.7px;top:67.7px;width:10px;height:6px;border-radius:3px;
+    background:linear-gradient(90deg,rgba(255,255,255,0),#EAFBF8 55%,rgba(255,255,255,0));
+    filter:blur(.6px);opacity:0;animation:isp .5s cubic-bezier(.4,0,.6,1) .58s both;
+  }
+  /* لمعة واحدة على المربع كله */
   #intro .shinebox{position:absolute;inset:0;border-radius:21px;overflow:hidden;pointer-events:none}
-  #intro .shine{position:absolute;top:-45%;bottom:-45%;width:64%;
-    background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.10) 28%,rgba(255,255,255,.24) 50%,rgba(255,255,255,.10) 72%,rgba(255,255,255,0) 100%);
-    animation:ish 1.9s cubic-bezier(.4,0,.6,1) .5s infinite}
-  #intro .name{margin-top:22px;color:#fff;font-size:34px;font-weight:800;letter-spacing:.6px;line-height:1;animation:inm .5s cubic-bezier(.2,.8,.2,1) .26s both}
-  #intro .line{margin-top:14px;width:44px;height:3px;border-radius:3px;background:linear-gradient(90deg,#2FBFA8,#0F9D8B);animation:iln .42s cubic-bezier(.2,.8,.2,1) .58s both}
-  @keyframes imk{from{opacity:0;transform:scale(.86) translateY(10px)}to{opacity:1;transform:scale(1) translateY(0)}}
-  @keyframes igl{from{opacity:0;transform:translate(-50%,-50%) scale(.7)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
-  @keyframes inm{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
-  @keyframes iln{from{opacity:0;width:0}to{opacity:1;width:44px}}
-  @keyframes ish{0%{transform:translateX(-260%) rotate(14deg)}55%,100%{transform:translateX(360%) rotate(14deg)}}
+  #intro .shine{position:absolute;top:-45%;bottom:-45%;width:62%;
+    background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.09) 30%,rgba(255,255,255,.22) 50%,rgba(255,255,255,.09) 70%,rgba(255,255,255,0) 100%);
+    transform:translateX(-280%) rotate(14deg);animation:ish .62s cubic-bezier(.4,0,.6,1) .72s both}
+  #intro .name{margin-top:22px;color:#fff;font-size:34px;font-weight:800;letter-spacing:1px;line-height:1;animation:inm .58s cubic-bezier(.16,1,.3,1) .46s both}
+  #intro .line{margin-top:14px;width:44px;height:3px;border-radius:3px;
+    background:linear-gradient(90deg,#2FBFA8,#0F9D8B);box-shadow:0 0 12px rgba(47,191,168,.55);
+    transform:scaleX(0);animation:iln .46s cubic-bezier(.16,1,.3,1) .72s both}
+  @keyframes igl{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+  @keyframes imk{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+  @keyframes ibg{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+  @keyframes ibr{from{transform:scaleX(0);opacity:.35}to{transform:scaleX(1);opacity:1}}
+  @keyframes isp{0%{transform:translateX(0);opacity:0}25%{opacity:1}75%{opacity:1}100%{transform:translateX(15px);opacity:0}}
+  @keyframes ish{0%{transform:translateX(-280%) rotate(14deg)}100%{transform:translateX(320%) rotate(14deg)}}
+  @keyframes inm{from{opacity:0;transform:translateY(14px);filter:blur(6px);letter-spacing:4px}
+                 to{opacity:1;transform:translateY(0);filter:blur(0);letter-spacing:1px}}
+  @keyframes iln{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
+  @media (prefers-reduced-motion:reduce){
+    #intro .glow,#intro .mark,#intro .bg,#intro .b1,#intro .b2,#intro .b3,#intro .b4,
+    #intro .spark,#intro .shine,#intro .name,#intro .line{animation:none!important;opacity:1}
+    #intro .line{transform:scaleX(1)}
+  }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
-<link rel="preload" as="script" href="app.js?v=20261230e">
-<link rel="preload" as="script" href="cloud.js?v=20261230e">
-<link rel="preload" as="style" href="styles.css?v=20261230e">
-<link rel="stylesheet" href="styles.css?v=20261230e" media="print" onload="this.media='all';window.__cssReady=1">
+<link rel="preload" as="script" href="app.js?v=20261230f">
+<link rel="preload" as="script" href="cloud.js?v=20261230f">
+<link rel="preload" as="style" href="styles.css?v=20261230f">
+<link rel="stylesheet" href="styles.css?v=20261230f" media="print" onload="this.media='all';window.__cssReady=1">
 </head>
 <body>
 <div id="intro">
   <div class="glow"></div>
   <div class="mark">
     <svg viewBox="0 0 108 108" aria-hidden="true">
-      <path fill="#0B1B33" d="M22,0 H86 A22,22 0 0 1 108,22 V86 A22,22 0 0 1 86,108 H22 A22,22 0 0 1 0,86 V22 A22,22 0 0 1 22,0 Z"/>
+      <path class="bg" fill="#0B1B33" d="M22,0 H86 A22,22 0 0 1 108,22 V86 A22,22 0 0 1 86,108 H22 A22,22 0 0 1 0,86 V22 A22,22 0 0 1 22,0 Z"/>
       <g transform="translate(4,4)">
-        <path fill="#FFFFFF" d="M31.7,21.5 H42.3 A2.2,2.2 0 0 1 44.5,23.7 V76.3 A2.2,2.2 0 0 1 42.3,78.5 H31.7 A2.2,2.2 0 0 1 29.5,76.3 V23.7 A2.2,2.2 0 0 1 31.7,21.5 Z"/>
-        <path fill="#FFFFFF" d="M31.7,21.5 H69.3 A2.2,2.2 0 0 1 71.5,23.7 V32.3 A2.2,2.2 0 0 1 69.3,34.5 H31.7 A2.2,2.2 0 0 1 29.5,32.3 V23.7 A2.2,2.2 0 0 1 31.7,21.5 Z"/>
-        <path fill="#FFFFFF" d="M31.7,43.5 H60.3 A2.2,2.2 0 0 1 62.5,45.7 V53.3 A2.2,2.2 0 0 1 60.3,55.5 H31.7 A2.2,2.2 0 0 1 29.5,53.3 V45.7 A2.2,2.2 0 0 1 31.7,43.5 Z"/>
-        <path fill="#38CDBE" d="M47.7,66.5 H69.3 A2.2,2.2 0 0 1 71.5,68.7 V70.3 A2.2,2.2 0 0 1 69.3,72.5 H47.7 A2.2,2.2 0 0 1 45.5,70.3 V68.7 A2.2,2.2 0 0 1 47.7,66.5 Z"/>
+        <path class="b1" fill="#FFFFFF" d="M31.7,21.5 H42.3 A2.2,2.2 0 0 1 44.5,23.7 V76.3 A2.2,2.2 0 0 1 42.3,78.5 H31.7 A2.2,2.2 0 0 1 29.5,76.3 V23.7 A2.2,2.2 0 0 1 31.7,21.5 Z"/>
+        <path class="b2" fill="#FFFFFF" d="M31.7,21.5 H69.3 A2.2,2.2 0 0 1 71.5,23.7 V32.3 A2.2,2.2 0 0 1 69.3,34.5 H31.7 A2.2,2.2 0 0 1 29.5,32.3 V23.7 A2.2,2.2 0 0 1 31.7,21.5 Z"/>
+        <path class="b3" fill="#FFFFFF" d="M31.7,43.5 H60.3 A2.2,2.2 0 0 1 62.5,45.7 V53.3 A2.2,2.2 0 0 1 60.3,55.5 H31.7 A2.2,2.2 0 0 1 29.5,53.3 V45.7 A2.2,2.2 0 0 1 31.7,43.5 Z"/>
+        <path class="b4" fill="#38CDBE" d="M47.7,66.5 H69.3 A2.2,2.2 0 0 1 71.5,68.7 V70.3 A2.2,2.2 0 0 1 69.3,72.5 H47.7 A2.2,2.2 0 0 1 45.5,70.3 V68.7 A2.2,2.2 0 0 1 47.7,66.5 Z"/>
       </g>
     </svg>
+    <span class="spark"></span>
     <span class="shinebox"><span class="shine"></span></span>
   </div>
   <div class="name">Fleet</div>
@@ -73,9 +99,9 @@
 <div id="dock"></div>
 <div id="sheet-wrap" class="sheet-wrap" hidden><div class="sheet-back" data-close="1"></div><div class="sheet" id="sheet"></div></div>
 <div id="toast" class="toast" hidden></div>
-<script src="config.js?v=20261230e"></script>
-<script src="cloud.js?v=20261230e"></script>
-<script src="app.js?v=20261230e"></script>
+<script src="config.js?v=20261230f"></script>
+<script src="cloud.js?v=20261230f"></script>
+<script src="app.js?v=20261230f"></script>
 <script>
 (function(){
   var el = document.getElementById('intro');
