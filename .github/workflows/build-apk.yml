@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.7      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.8      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -55,6 +55,7 @@ jobs:
           set -e
           mkdir -p app/src/main/java/com/fleet/cars
           mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/xml
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/mipmap
           mkdir -p app/src/main/res/mipmap-anydpi-v26
