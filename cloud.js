@@ -13,6 +13,7 @@ const hasCfg = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 let sb = null, user = null, mode = 'local', reason = hasCfg ? 'not-started' : 'no-config';
 const listeners = [];
 let pushed = {}, pushTimer = null, subbed = false, auditCols = true;
+const OPTIONAL = ['fleet_maintenance', 'fleet_fuel', 'fleet_documents', 'fleet_handovers', 'fleet_violations', 'fleet_bookings'];
 
 const T_LIB = 8000;        /* تحميل المكتبة */
 const T_AUTH = 15000;      /* تسجيل الدخول */
@@ -132,6 +133,11 @@ async function pull(){
     if(r.error) return {error: r.error};
     out[t] = r.rows;
   }
+  /* جداول الميزات الجديدة: لو لسه مش متعملة، التطبيق يشتغل من غيرها بدل ما يقف */
+  for(const t of OPTIONAL){
+    const r = await sel(t);
+    out[t] = r.error ? [] : r.rows;
+  }
   return {data: out};
 }
 
@@ -155,12 +161,44 @@ function mapAll(d){
   const overtime = d.fleet_overtime.map(r => ({id:r.id, driverId:r.driver_id, date:r.ot_date,
     exit:String(r.exit_time||'23:00').slice(0,5), manual: r.manual ? Number(r.hours) : null, note:r.note || '',
     manualBy: r.manual_by || null, manualAt: r.manual_at || null}));
-  return {cars, drivers, sites, trips, overtime, settings:null};
+  const maint = arr(d.fleet_maintenance).map(r => ({
+    id:r.id, carId:r.car_id, kind:r.kind || 'تاني', title:r.title || '',
+    doneOn:String(r.done_on || '').slice(0,10), odo:Number(r.odometer || 0), cost:Number(r.cost || 0),
+    workshop:r.workshop || '', notes:r.notes || '', nextKm:Number(r.next_km || 0),
+    nextOn:r.next_on ? String(r.next_on).slice(0,10) : '', invoice:r.invoice_url || '', at:r.created_at || ''
+  }));
+  const fuel = arr(d.fleet_fuel).map(r => ({
+    id:r.id, carId:r.car_id, date:String(r.fill_date || '').slice(0,10), odo:Number(r.odometer || 0),
+    liters:Number(r.liters || 0), price:Number(r.price || 0), total:Number(r.total || 0),
+    station:r.station || '', invoice:r.invoice_url || '', at:r.created_at || ''
+  }));
+  const docs = arr(d.fleet_documents).map(r => ({
+    id:r.id, kind:r.kind || 'رخصة عربية', ownerType:r.owner_type || 'car', ownerId:r.owner_id,
+    expiry:String(r.expiry || '').slice(0,10), note:r.note || '', photo:r.photo_url || '', at:r.created_at || ''
+  }));
+  const handover = arr(d.fleet_handovers).map(r => ({
+    id:r.id, carId:r.car_id, kind:r.kind || 'استلام', date:String(r.handover_date || '').slice(0,10),
+    time:r.handover_time || '', odo:Number(r.odometer || 0), fuel:r.fuel || '',
+    photos:arr(r.photos).filter(p => String(p).indexOf('data:') === 0),
+    photoPaths:arr(r.photos).filter(p => String(p).indexOf('data:') !== 0),
+    cond:arr(r.condition_tags), note:r.note || '', at:r.created_at || ''
+  }));
+  const viol = arr(d.fleet_violations).map(r => ({
+    id:r.id, carId:r.car_id, date:String(r.violation_date || '').slice(0,10), type:r.kind || 'تاني',
+    amount:Number(r.amount || 0), place:r.place || '', no:r.violation_no || '', note:r.note || '',
+    paid:!!r.paid, paidOn:r.paid_on ? String(r.paid_on).slice(0,10) : '', at:r.created_at || ''
+  }));
+  const book = arr(d.fleet_bookings).map(r => ({
+    id:r.id, carId:r.car_id || '', driverId:r.driver_id, date:String(r.book_date || '').slice(0,10),
+    from:r.time_from || '', to:r.time_to || '', siteName:r.site_name || '', reason:r.reason || '',
+    pax:r.pax || '', equip:arr(r.equip), status:r.status || 'مستنية', by:r.decided_by || '', at:r.created_at || ''
+  }));
+  return {cars, drivers, sites, trips, overtime, maint, fuel, docs, handover, viol, book, settings:null};
 }
 
 /* ---------- push (diff) ---------- */
 function rowsOf(S){
-  const out = {fleet_cars:[], fleet_drivers:[], fleet_sites:[], fleet_trips:[], fleet_overtime:[]};
+  const out = {fleet_cars:[], fleet_drivers:[], fleet_sites:[], fleet_trips:[], fleet_overtime:[], fleet_maintenance:[], fleet_fuel:[], fleet_documents:[], fleet_handovers:[], fleet_violations:[], fleet_bookings:[]};
   S.drivers.forEach(d => out.fleet_drivers.push({id:d.id, name:d.name, phone:d.phone || null}));
   S.sites.forEach(s => out.fleet_sites.push({id:s.id, name:s.name}));
   S.cars.forEach(c => out.fleet_cars.push({id:c.id, name:c.name, model:c.model || null, plate:c.plate,
@@ -168,6 +206,24 @@ function rowsOf(S){
   S.trips.forEach(t => out.fleet_trips.push({id:t.id, car_id:t.carId || null, driver_id:t.driverId || null,
     site_id:t.siteId || null, site_name:t.siteName || null, trip_date:t.date, started_at:iso(t.date, t.start),
     ended_at:iso(t.date, t.end), status:t.status, km:Number(t.km||0), equip:t.equip || [], notes:t.notes || null}));
+  (S.maint||[]).forEach(m => out.fleet_maintenance.push({id:m.id, car_id:m.carId || null, kind:m.kind || null,
+    title:m.title || null, done_on:m.doneOn || null, odometer:Number(m.odo||0) || null, cost:Number(m.cost||0) || null,
+    workshop:m.workshop || null, notes:m.notes || null, next_km:Number(m.nextKm||0) || null,
+    next_on:m.nextOn || null, invoice_url:m.invoice || null}));
+  (S.fuel||[]).forEach(f => out.fleet_fuel.push({id:f.id, car_id:f.carId || null, fill_date:f.date || null,
+    odometer:Number(f.odo||0) || null, liters:Number(f.liters||0) || null, price:Number(f.price||0) || null,
+    total:Number(f.total||0) || null, station:f.station || null, invoice_url:f.invoice || null}));
+  (S.docs||[]).forEach(d => out.fleet_documents.push({id:d.id, kind:d.kind || null, owner_type:d.ownerType || null,
+    owner_id:d.ownerId || null, expiry:d.expiry || null, note:d.note || null, photo_url:d.photo || null}));
+  (S.handover||[]).forEach(h => out.fleet_handovers.push({id:h.id, car_id:h.carId || null, kind:h.kind || null,
+    handover_date:h.date || null, handover_time:h.time || null, odometer:Number(h.odo||0) || null, fuel:h.fuel || null,
+    photos:(h.photoPaths || []).filter(Boolean), condition_tags:h.cond || [], note:h.note || null}));
+  (S.viol||[]).forEach(v => out.fleet_violations.push({id:v.id, car_id:v.carId || null, violation_date:v.date || null,
+    kind:v.type || null, amount:Number(v.amount||0) || null, place:v.place || null, violation_no:v.no || null,
+    note:v.note || null, paid:!!v.paid, paid_on:v.paidOn || null}));
+  (S.book||[]).forEach(b => out.fleet_bookings.push({id:b.id, car_id:b.carId || null, driver_id:b.driverId || null,
+    book_date:b.date || null, time_from:b.from || null, time_to:b.to || null, site_name:b.siteName || null,
+    reason:b.reason || null, pax:b.pax || null, equip:b.equip || [], status:b.status || null, decided_by:b.by || null}));
   S.overtime.forEach(o => out.fleet_overtime.push({id:o.id, driver_id:o.driverId, ot_date:o.date,
     exit_time:o.exit, hours: o.manual != null ? Number(o.manual) : null, manual: o.manual != null, note:o.note || null,
     manual_by: o.manualBy || null, manual_at: o.manualAt || null}));
@@ -200,6 +256,63 @@ async function push(S){
       for(const k of gone){ const id = k.slice(t.length+1); await withTimeout(sb.from(t).delete().eq('id', id), T_DATA, 'push'); delete pushed[k]; }
     }catch(e){ /* الشبكة بتقطع — المحلي بيفضل صح */ }
   }
+}
+
+/* ---------- صور الاستلام والتسليم على Supabase Storage ---------- */
+const BUCKET = 'fleet-handover';
+const signed = {};
+let upBusy = false;
+
+async function uploadOne(rec, i){
+  const dataUrl = (rec.photos || [])[i];
+  if(!dataUrl || String(dataUrl).indexOf('data:') !== 0) return false;
+  try{
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const path = rec.carId + '/' + rec.id + '/' + i + '.jpg';
+    const up = await withTimeout(sb.storage.from(BUCKET).upload(path, blob, {contentType:'image/jpeg', upsert:true}), T_DATA, 'upload');
+    if(up.error) return false;
+    rec.photoPaths = rec.photoPaths || [];
+    rec.photoPaths[i] = path;
+    return true;
+  }catch(e){ return false; }
+}
+
+/* بترفع أي صورة لسه على الجهاز. بترجع عدد اللي اترفع. */
+async function uploadPhotos(S){
+  if(mode !== 'cloud' || !sb || upBusy) return 0;
+  const list = (S && S.handover) || [];
+  const todo = [];
+  list.forEach(h => (h.photos || []).forEach((p, i) => {
+    if(p && String(p).indexOf('data:') === 0 && !(h.photoPaths && h.photoPaths[i])) todo.push({h, i});
+  }));
+  if(!todo.length) return 0;
+  upBusy = true;
+  let done = 0;
+  try{
+    for(const x of todo){
+      const ok = await uploadOne(x.h, x.i);
+      if(ok) done++;
+      else break;
+    }
+  } finally { upBusy = false; }
+  if(done){
+    try{ window.FleetCloud.onPhotos && window.FleetCloud.onPhotos(); }catch(e){}
+    queuePush(S);
+  }
+  return done;
+}
+
+async function signPhoto(path){
+  if(!path) return null;
+  if(signed[path] && signed[path].exp > Date.now() + 60000) return signed[path].url;
+  if(mode !== 'cloud' || !sb) return null;
+  try{
+    const r = await withTimeout(sb.storage.from(BUCKET).createSignedUrl(path, 3600), T_DATA, 'sign');
+    if(r.error || !r.data || !r.data.signedUrl) return null;
+    signed[path] = {url:r.data.signedUrl, exp: Date.now() + 3600 * 1000};
+    return r.data.signedUrl;
+  }catch(e){ return null; }
 }
 
 function queuePush(S){
@@ -303,6 +416,7 @@ window.FleetCloud = {
     }catch(e){ mode='local'; reason='connect-failed'; return info(); }
   },
   info, pull, signIn, signOut, queuePush, mapAll, isUuid, libReady, hm, iso,
+  uploadPhotos, signPhoto, bucket: BUCKET, onPhotos: null,
   onRemote: null
 };
 })();
