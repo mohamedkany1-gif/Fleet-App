@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.9      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.10      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -502,7 +502,6 @@ jobs:
                           Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
               }
 
-              @Override
               @Override
               protected void onActivityResult(int req, int res, Intent data) {
                   super.onActivityResult(req, res, data);
