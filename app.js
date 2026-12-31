@@ -276,7 +276,7 @@ function render(){
   app.classList.toggle('login-mode', isLogin);
   document.body.classList.toggle('has-savebar', r.name === 'new' || (r.name === 'maint' && r.sub === 'new') || (r.name === 'fuel' && r.sub === 'new') || (r.name === 'docs' && (r.sub === 'new' || r.id === 'new')) || (r.name === 'handover' && r.sub === 'new') || (r.name === 'viol' && (r.sub === 'new' || r.id === 'new')) || (r.name === 'book' && (r.sub === 'new' || r.id === 'new')) || (r.name === 'zones' && r.id === 'new'));
   app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade');
-  try{ const N = nativeBridge(); if(N && N.setStatusBar){ const dark = (r.name === 'map' || r.name === 'pin' || r.name === 'track'); N.setStatusBar(dark ? 'light' : 'dark'); } }catch(e){}
+  try{ const N = nativeBridge(); if(N && N.setStatusBar){ const dark = (r.name === 'map' || r.name === 'pin' || r.name === 'track'); try{ N.setStatusBar(dark ? 'light' : 'dark', dark ? '#0B1B33' : '#F4F6FA'); }catch(e){ N.setStatusBar(dark ? 'light' : 'dark'); } } }catch(e){}
   renderDock(tab);
   window.scrollTo(0, 0);
   if(r.name === 'scan') setTimeout(() => scanStart(), 60);
