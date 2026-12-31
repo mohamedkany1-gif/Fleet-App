@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.8      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.9      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -74,7 +74,7 @@ jobs:
 
           cat > gradle.properties <<'F2'
           org.gradle.jvmargs=-Xmx2048m
-          android.useAndroidX=false
+          android.useAndroidX=true
           android.nonTransitiveRClass=true
           F2
 
@@ -173,9 +173,9 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
             <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-              <item name="android:windowBackground">#0B1B33</item>
-              <item name="android:statusBarColor">#0B1B33</item>
-              <item name="android:windowLightStatusBar">false</item>
+              <item name="android:windowBackground">#F4F6FA</item>
+              <item name="android:statusBarColor">@android:color/transparent</item>
+              <item name="android:windowLightStatusBar">true</item>
               <item name="android:navigationBarColor">@android:color/transparent</item>
               <item name="android:windowLightNavigationBar">true</item>
               <item name="android:windowDrawsSystemBarBackgrounds">true</item>
@@ -599,9 +599,16 @@ jobs:
                       return "ok";
                   }
                   @JavascriptInterface
-                  public void setStatusBar(final String mode) {
+                  public void setStatusBar(final String mode) { setStatusBar(mode, null); }
+                  @JavascriptInterface
+                  public void setStatusBar(final String mode, final String bg) {
                       runOnUiThread(new Runnable() { @Override public void run() {
                           try {
+                              if (bg != null && bg.length() > 0) {
+                                  int col = Color.parseColor(bg);
+                                  try { getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(col)); } catch (Throwable t1) { }
+                                  try { web.setBackgroundColor(col); } catch (Throwable t2) { }
+                              }
                               if (Build.VERSION.SDK_INT >= 30) {
                                   android.view.WindowInsetsController c = getWindow().getInsetsController();
                                   if (c != null) {
