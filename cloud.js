@@ -16,6 +16,9 @@ const PUSHED_KEY = 'fleet.pushed.v1';
 function loadPushed(){ try{ const r = localStorage.getItem(PUSHED_KEY); if(r){ const o = JSON.parse(r); if(o && typeof o === 'object') return o; } }catch(e){} return {}; }
 function savePushed(){ try{ localStorage.setItem(PUSHED_KEY, JSON.stringify(pushed)); }catch(e){} }
 let pushed = loadPushed(), pushTimer = null, subbed = false, auditCols = true;
+/* دور المستخدم: manager | member | driver (عمود role في fleet_members).
+   لو العمود لسه ما اتعملش أو القيمة مش معروفة، بنعتبره مدير — عشان مفيش شغل يقف. */
+let myRole = 'manager';
 let lastPushError = '';
 function confirmed(table, id){ return !!pushed[table + ':' + id]; }
 function pendingRows(S){
@@ -143,7 +146,7 @@ function client(){
   return sb;
 }
 
-function info(){ return {mode, reason, hasCfg, lib: libReady(), user: user ? {email:user.email, id:user.id} : null}; }
+function info(){ return {mode, reason, hasCfg, lib: libReady(), role: myRole, user: user ? {email:user.email, id:user.id} : null}; }
 
 /* ---------- reads ---------- */
 async function sel(table, order){
@@ -163,6 +166,8 @@ async function pull(){
   const me = await sel('fleet_members');
   if(me.error) return {error: me.error};
   if(!me.rows.length) return {error:'not-member'};
+  try{ const mr = me.rows[0] || {}; myRole = (mr.role === 'member' || mr.role === 'driver') ? mr.role : 'manager'; }
+  catch(e){ myRole = 'manager'; }
   const out = {};
   for(const t of ['fleet_cars','fleet_drivers','fleet_sites','fleet_trips','fleet_overtime']){
     const r = await sel(t, t === 'fleet_trips' ? 'trip_date' : null);
@@ -468,7 +473,7 @@ async function signIn(email, password){
     if(p.error === 'not-member'){ mode='local'; reason='not-member'; return {ok:false, code:'not-member', msg:'الحساب ده مش مضاف في أعضاء التطبيق'}; }
     if(p.error){ mode='local'; reason=p.error; return {ok:false, code:'read-' + p.error, msg:'دخلت، بس الجداول مش جاهزة (' + p.error + ')'}; }
     mode='cloud'; reason='';
-    return {ok:true, data:p.data};
+    return {ok:true, data:p.data, role: myRole};
   }catch(e){
     return {ok:false, code:'exception', msg:'خطأ غير متوقع: ' + ((e && e.message) || e)};
   }
@@ -476,7 +481,7 @@ async function signIn(email, password){
 
 async function signOut(){
   try{ if(sb) await withTimeout(sb.auth.signOut(), T_AUTH, 'signout'); }catch(e){}
-  user = null; mode='local'; reason='no-session'; pushed = {};
+  user = null; mode='local'; reason='no-session'; pushed = {}; myRole = 'manager';
 }
 
 /* ---------- realtime ---------- */

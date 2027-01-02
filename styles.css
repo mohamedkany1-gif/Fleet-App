@@ -1158,3 +1158,42 @@ body.login-mode #dock{display:none}
 .map-chips .c-min b{display:block;font-size:14px;color:#fff}
 .map-chips .c-txt{font-size:13.5px;font-weight:800;color:#fff;line-height:1.25;max-width:150px}
 .map-chips .c-chev{font-style:normal;color:#fff;opacity:.9;font-size:15px;font-weight:800;margin-inline-start:6px}
+
+/* ================= التتبع: خريطة واحدة فيها كل العربيات ================= */
+/* الخريطة بتقعد تحت الدوك (40) عشان الدوك يفضل ظاهر زي التصميم */
+.mapscreen.allmap{z-index:30}
+.map-top .mtitle{min-width:0}
+.map-top .mlive{background:#0D1014;border-radius:15px;padding:0 10px;display:flex;align-items:center;gap:6px;box-shadow:0 10px 26px rgba(0,0,0,.45);max-width:118px;min-width:0;flex:0 0 auto}
+.map-top .mlive i{width:7px;height:7px;border-radius:50%;background:#38CDBE;box-shadow:0 0 0 4px rgba(56,205,190,.18);flex:0 0 auto}
+.map-top .mlive.slow i{background:#8C97A6;box-shadow:0 0 0 4px rgba(140,151,166,.14)}
+.map-top .mlive b{font-size:11px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.map-top .mtitle span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allstrip{position:absolute;top:calc(112px + env(safe-area-inset-top));left:0;right:0;display:flex;gap:8px;padding:0 12px 2px;z-index:6;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.allstrip::-webkit-scrollbar{display:none}
+.allchip{flex:0 0 auto;width:116px;height:54px;border-radius:16px;background:rgba(13,16,20,.94);border:1px solid rgba(255,255,255,.07);display:flex;align-items:center;gap:8px;padding:0 9px;box-shadow:0 8px 22px rgba(0,0,0,.38);color:#fff;font-family:'Cairo',sans-serif;cursor:pointer}
+.allchip .ci{width:28px;height:28px;border-radius:9px;background:rgba(56,205,190,.14);color:#38CDBE;display:grid;place-items:center;flex:0 0 auto}
+.allchip .ci svg{width:16px;height:16px}
+.allchip .ct{min-width:0;flex:1;display:block}
+.allchip .ct b{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:800;line-height:1.3}
+.allchip .ct b i{width:6px;height:6px;border-radius:50%;display:block;flex:0 0 auto}
+.allchip .ct em{display:block;font-style:normal;font-size:10.5px;font-weight:600;color:#93A0B0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allchip.on{background:#fff;border-color:#fff;color:#0E2237}
+.allchip.on .ci{background:rgba(14,34,55,.08);color:#0E2237}
+.allchip.on .ct em{color:#6B7C93}
+.allchip.none{width:auto;padding:0 14px;color:#9AA4B2;font-size:12px;font-weight:700}
+.mfbtn{position:absolute;left:12px;bottom:calc(var(--attr-b,320px) + 10px);width:44px;height:44px;border-radius:15px;background:#0D1014;color:#fff;display:grid;place-items:center;box-shadow:0 10px 26px rgba(0,0,0,.45);z-index:7;border:0;padding:0}
+.mfbtn svg{width:20px;height:20px}
+.mapscreen .map-sheet.allsheet{padding-bottom:calc(92px + var(--sab))}
+.allstats{display:flex;align-items:center;margin:0 0 12px}
+.allstats .ast{flex:1;text-align:center}
+.allstats .ast b{display:block;font-size:15px;font-weight:800;color:#fff;line-height:1.25}
+.allstats .ast span{display:block;font-size:10.5px;font-weight:600;color:#8C97A6;line-height:1.45}
+.allstats .ast.warn b{color:#E8B75E}
+.allstats .sep{width:1px;height:26px;background:#1E242C}
+.mapscreen .map-sheet.allsheet .map-meta{margin-top:9px}
+.mapscreen .map-sheet.allsheet .map-meta>div{padding:8px 10px}
+.mapscreen .map-sheet.allsheet .map-meta b{font-size:13px}
+.mapscreen .map-sheet.allsheet .map-meta span{font-size:10.5px}
+.mapscreen .mp-pin.teal{color:#06231F}
+.mapscreen .mp-pin.teal b{color:#06231F}
+.mapscreen .mp-pin.live{box-shadow:0 0 0 5px rgba(56,205,190,.20),0 0 0 12px rgba(56,205,190,.08),0 6px 16px rgba(0,0,0,.5)}

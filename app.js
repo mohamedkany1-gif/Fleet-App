@@ -67,6 +67,7 @@ const I = {
   key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="3.6"/><path d="m10.6 10.6 7.4 7.4M15 15l2-2M17.5 17.5 19 16"/></svg>',
   camera:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8.5h3l1.4-2h7.2l1.4 2h3v10H4z"/><circle cx="12" cy="13" r="3.2"/></svg>',
   cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="5.5" width="16" height="14" rx="3"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>',
+  target:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6"/></svg>',
   qr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6" height="6" rx="1.5"/><rect x="14.5" y="3.5" width="6" height="6" rx="1.5"/><rect x="3.5" y="14.5" width="6" height="6" rx="1.5"/><path d="M14.5 14.5h2.5v2.5h-2.5zM19.5 19.5H21M19.5 14.5H21v2"/></svg>'
 };
 
@@ -210,7 +211,7 @@ function renderDock(active){
   $('#dock').innerHTML = '<div class="dock">' + DOCK.map(d =>
     `<a href="${d.h}" class="${d.k===active?'on':''}">${I[d.i]}<span>${d.t}</span></a>`).join('') + '</div>';
 }
-const V = {carFilter:'الكل', q:'', tripFilter:'today', otFilter:'today', carTab:'trips', track:'c1', maintKind:'الكل', docFilter:'الكل', hoKind:'استلام', violFilter:'الكل', reportCar:'', bookFilter:'مستنية', sq:'', drvFilter:'الكل', zoneFilter:'الكل'};
+const V = {carFilter:'الكل', q:'', tripFilter:'today', otFilter:'today', carTab:'trips', track:'c1', trackFocus:null, trackFilter:'all', maintKind:'الكل', docFilter:'الكل', hoKind:'استلام', violFilter:'الكل', reportCar:'', bookFilter:'مستنية', sq:'', drvFilter:'الكل', zoneFilter:'الكل'};
 
 function parseHash(){
   const h = (location.hash || '#/home').replace(/^#\/?/, '');
@@ -282,8 +283,9 @@ function render(){
   if(r.name === 'scan') setTimeout(() => scanStart(), 60);
   if(r.name !== 'scan') scanStop();
   if(r.name === 'map') setTimeout(() => drawTripMap(r.id), 40);
+  if(r.name === 'track') setTimeout(drawTrackMap, 40);
   if(r.name === 'pin') setTimeout(() => drawPinMap(r.id), 40);
-  if(r.name === 'map' || r.name === 'pin') setTimeout(bindMapSheet, 60);
+  if(r.name === 'map' || r.name === 'pin' || r.name === 'track') setTimeout(bindMapSheet, 60);
 }
 
 /* ================= shared bits ================= */
@@ -564,39 +566,215 @@ function scrNewTrip(carId){
 }
 
 /* ================= tracking ================= */
+/* ================= التتبع: خريطة واحدة فيها كل العربيات ================= */
+/* الفلتر بيفلتر العربيات اللي بتظهر على الخريطة والشريط — الإجماليات فوق بتفضل لكل العربيات. */
+const TRACK_FILTERS = [
+  {k:'all',  label:'الكل'},
+  {k:'road', label:'على الطريق'},
+  {k:'base', label:'في ' + SB_NAME},
+  {k:'ws',   label:'في الورشة'}
+];
+function trackBucket(c){
+  if(c.status === 'شغالة') return 'road';
+  if(c.status === ST_SB || c.status === 'في الجراج') return 'base';
+  if(c.status === 'صيانة') return 'ws';
+  return '';
+}
+function trackDot(c){
+  const b = trackBucket(c);
+  return b === 'road' ? '#38CDBE' : b === 'ws' ? '#E8B75E' : '#9AA4B2';
+}
+/* رقم العربية اللي جوه الدبوس: أرقام اللوحة بس (الدبوس 34px) */
+function trackNo(c){
+  const d = String(c.plate || '').match(/\d+/g);
+  if(d && d.length) return d.join('');
+  return String(c.plate || '').replace(/\s+/g, '') || '—';
+}
+function trackStamp(t){ return String(t.date || '') + ' ' + String(t.start || ''); }
+function trackLastTrip(c){
+  let best = null;
+  S.trips.forEach(t => { if(t.carId !== c.id) return; if(!best || trackStamp(t) > trackStamp(best)) best = t; });
+  return best;
+}
+/* آخر مكان معروف للعربية: القاعدة لو واقفة فيها، وإلا مكان آخر مشوار مسجّل. */
+function trackPlace(c){
+  if(c.status === ST_SB || c.status === 'في الجراج') return {key:'sb', name:SB_NAME, trip:null, open:false};
+  const t = trackLastTrip(c);
+  if(!t) return {key:'sb', name:SB_NAME, trip:null, open:false};
+  const k = tripPinKey(t);
+  return {key:k, name:pinTitle(k), trip:t, open: !t.end && t.date === dkey()};
+}
+/* الموقع اللحظي: بيتقرأ من قراءة الـGPS لو موجودة (c.gps = {lat,lng,speed,ts}).
+   لحد ما مزوّد التتبع يوصّل البيانات، مفيش قراءة — والشاشة بتعرض آخر مكان مسجّل
+   من المشاوير، والسرعة وآخر إشارة بيظهروا لوحدهم أول ما القراءة توصل. */
+function trackLive(c){
+  const g = c && (c.gps || c.loc);
+  if(!g) return null;
+  const lat = Number(g.lat), lng = Number(g.lng);
+  if(!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  const sp = (g.speed == null || g.speed === '') ? null : Number(g.speed);
+  return {lat:lat, lng:lng, speed: isFinite(sp) ? sp : null, ts: g.ts || g.at || null};
+}
+function trackAgo(ts){
+  if(!ts) return '';
+  const t = typeof ts === 'number' ? ts : Date.parse(ts);
+  if(!isFinite(t)) return '';
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if(s < 60) return 'قبل ' + s + ' ث';
+  if(s < 3600) return 'قبل ' + Math.round(s / 60) + ' د';
+  if(s < 86400) return 'قبل ' + Math.round(s / 3600) + ' س';
+  return 'قبل ' + Math.round(s / 86400) + ' يوم';
+}
+function trackItems(){
+  return S.cars.map(c => {
+    const p = trackPlace(c), live = trackLive(c);
+    return {c:c, d:drv(c.driverId), place:p, live:live, pos: live ? {lat:live.lat, lng:live.lng} : pinFor(p.key)};
+  });
+}
+function trackSelected(items){
+  const id = V.track;
+  return items.find(x => x.c.id === id) || items[0] || null;
+}
+function trackCounts(){
+  const n = {road:0, base:0, ws:0};
+  S.cars.forEach(c => { const b = trackBucket(c); if(b === 'road') n.road++; else if(b === 'base') n.base++; else if(b === 'ws') n.ws++; });
+  return n;
+}
 function scrTrack(){
-  const head = `<div class="hdr"><div><h1>التتبع</h1><div class="sub">آخر مكان ووقت مسجّل لكل عربية</div></div></div>`;
-  const note = `<div class="note" style="margin-bottom:12px">${I.pin}<div>التتبع اللحظي بالـGPS هيتوصل بأجهزة الشركة المركّبة في العربيات. اللي تحت هو آخر مكان ووقت مسجّل من المشاوير والأذون.</div></div>`;
-  if(!S.cars.length){
-    return head + note + `<div class="card"><div class="empty">مفيش عربيات — ضيفها من تبويب العربيات</div></div>`;
+  const items = trackItems();
+  const f = V.trackFilter || 'all';
+  const shown = f === 'all' ? items : items.filter(x => trackBucket(x.c) === f);
+  const sel = trackSelected(items);
+  const n = trackCounts();
+  const liveN = items.filter(x => x.live).length;
+  const lastStart = S.trips.filter(t => t.date === dkey() && t.start).map(t => t.start).sort().pop();
+  const liveTxt = liveN ? 'مباشر' : (lastStart ? 'آخر تحديث ' + t12(lastStart) : 'مفيش تحديث');
+
+  const chips = shown.length ? shown.map(x => {
+    const on = sel && x.c.id === sel.c.id;
+    return `<button class="allchip ${on ? 'on' : ''}" onclick="A.trackSel('${x.c.id}')">
+      <span class="ci">${I.car}</span>
+      <span class="ct"><b>${esc(trackNo(x.c))}<i style="background:${trackDot(x.c)}"></i></b><em>${esc(x.d.name)}</em></span>
+    </button>`;
+  }).join('') : ('<div class="allchip none">' + (S.cars.length ? 'مفيش عربيات في الفلتر ده' : 'مفيش عربيات — ضيفها من تبويب العربيات') + '</div>');
+
+  let upd = 'مفيش تحديث مسجّل';
+  if(sel){
+    if(sel.live){
+      const ago = trackAgo(sel.live.ts);
+      upd = ago ? 'آخر إشارة ' + ago : 'بيتبعت لحظيًا';
+    } else if(sel.place.trip){
+      const t = sel.place.trip;
+      upd = 'آخر تحديث ' + t12(t.start) + (t.date && t.date !== dkey() ? ' · ' + shortDate(t.date) : '');
+    } else if(sel.c.last && sel.c.last !== '—'){
+      upd = 'آخر تحديث ' + esc(sel.c.last);
+    }
   }
-  const stamp = t => (t.date || '') + ' ' + (t.start || '');
-  const cardOf = c => {
-    const d = drv(c.driverId);
-    const lastT = S.trips.filter(t => t.carId === c.id).sort((a,b) => (stamp(a) < stamp(b) ? 1 : -1))[0];
-    const place = lastT ? siteNameOf(lastT) : ((c.site && c.site !== '—') ? c.site : null);
-    const when = lastT ? {d:lastT.date, t:lastT.start} : ((c.last && c.last !== '—') ? {d:null, t:c.last} : null);
-    const whenTxt = when
-      ? 'آخر تحديث ' + t12(when.t) + (when.d && when.d !== dkey() ? ' · ' + shortDate(when.d) : '')
-      : 'مفيش تحديث مسجّل';
-    return `<div class="card">
-      <div class="ot-row">
-        <div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.car}</div>
-        <div class="ot-main">
-          <div class="ot-nm">${esc(c.name)} · ${esc(c.plate)}</div>
-          <div class="ot-sub">${esc(d.name)}${place ? ' · آخر مكان: ' + esc(place) : ' · مفيش مكان مسجّل'}</div>
-          <div class="ot-sub">${esc(whenTxt)}</div>
-        </div>
-        <span class="st ${statusCls(c.status)}">${esc(stLabel(c.status))}</span>
+
+  const sb = pinFor('sb');
+  const selPos = sel ? sel.pos : null;
+  const km = (sb && selPos) ? distKm(sb, selPos) : null;
+  const selKey = sel ? sel.place.key : 'sb';
+  const missingSb = !sb;
+  const missingPlace = !!(sel && selKey !== 'sb' && !pinFor(selKey));
+
+  const card = sel ? `<div class="ot-row" style="margin-top:2px">
+      <div class="av" style="background:var(--teal-soft);color:var(--teal-ink)">${I.car}</div>
+      <div class="ot-main">
+        <div class="ot-nm">${esc(sel.c.name)} · ${esc(trackNo(sel.c))}</div>
+        <div class="ot-sub">${esc(sel.d.name)} · ${esc(sel.place.name)}</div>
+        <div class="ot-sub">${upd}</div>
       </div>
-    </div>`;
-  };
-  const onRoad = S.cars.filter(c => c.status === 'شغالة');
-  const rest = S.cars.filter(c => c.status !== 'شغالة');
-  let html = head + note;
-  if(onRoad.length) html += `<div class="sec"><h2>على الطريق</h2><span class="hint">${onRoad.length}</span></div>` + onRoad.map(cardOf).join('');
-  if(rest.length) html += `<div class="sec"><h2>باقي العربيات</h2><span class="hint">${rest.length}</span></div>` + rest.map(cardOf).join('');
-  return html + '<div style="height:8px"></div>';
+      ${statusChip(sel.c.status)}
+    </div>
+    ${(sb && selPos) ? `<div class="route-row">
+      <div><i class="dot navy"></i><span>من</span><b>${SB_NAME}</b></div>
+      <div class="rline"></div>
+      <div><i class="dot teal"></i><span>إلى</span><b>${esc(sel.place.name)}</b></div>
+    </div>
+    <div class="map-meta"><div><b>${km.toFixed(1)} كم</b><span>مسافة مباشرة</span></div><div><b>${sel.live && sel.live.speed != null ? Math.round(sel.live.speed) + ' كم/س' : (sel.place.trip ? t12(sel.place.trip.start) : '—')}</b><span>${sel.live && sel.live.speed != null ? 'السرعة الحالية' : 'وقت الانطلاق'}</span></div></div>` : ''}
+    ${(missingSb || missingPlace) ? `<div class="map-warn">${missingSb ? 'مكان ' + SB_NAME + ' لسه مش متسجل على الخريطة.' : ''}${missingSb && missingPlace ? ' ' : ''}${missingPlace ? 'مكان «' + esc(sel.place.name) + '» لسه مش متسجل — حدده مرة واحدة وهيظهر بعد كده.' : ''}</div>
+      <button class="btn primary" style="margin-top:9px" onclick="A.pinForm('${encodeURIComponent(missingSb ? 'sb' : selKey)}')">حدد مكان ${missingSb ? SB_NAME : esc(sel.place.name)}</button>` : ''}`
+    : `<div class="empty">مفيش عربيات — ضيفها من تبويب العربيات</div>`;
+
+  return `<div class="mapscreen allmap">
+    <div id="fmap"></div>
+    <div class="map-top">
+      <button class="mib" onclick="A.trackFilterSheet()">${I.filter}</button>
+      <div class="mtitle"><b>كل العربيات</b><span>${S.cars.length} عربيات · ${n.road} على الطريق</span></div>
+      <div class="mlive ${liveN ? '' : 'slow'}"><i></i><b>${liveTxt}</b></div>
+    </div>
+    <div class="allstrip">${chips}</div>
+    <button class="mfbtn" onclick="A.trackFitAll()">${I.target}</button>
+    <div class="map-sheet allsheet">
+      <div class="grab"></div>
+      <div class="allstats">
+        <div class="ast"><b>${n.road}</b><span>على الطريق</span></div>
+        <i class="sep"></i>
+        <div class="ast"><b>${n.base}</b><span>في ${SB_NAME}</span></div>
+        <i class="sep"></i>
+        <div class="ast ${n.ws ? 'warn' : ''}"><b>${n.ws}</b><span>في الورشة</span></div>
+      </div>
+      ${card}
+    </div>
+  </div>`;
+}
+function drawTrackMap(){
+  const el = document.getElementById('fmap');
+  if(!el) return;
+  killMap();
+  const seq = mapSeq;
+  loadLeaflet().then(ok => loadMaplibre().then(() => ok)).then(ok => loadMapAssets().then(() => ok)).then(ok => {
+    if(seq !== mapSeq || !document.body.contains(el)) return;
+    if(!ok){ el.innerHTML = '<div class="map-null">الخريطة مش محمّلة — اتأكد من النت</div>'; return; }
+    const L = window.L;
+    const items = trackItems();
+    const f = V.trackFilter || 'all';
+    const shown = f === 'all' ? items : items.filter(x => trackBucket(x.c) === f);
+    const sel = trackSelected(items);
+    const map = L.map(el, {zoomControl:false, zoomAnimation:false, fadeAnimation:false, attributionControl:true, minZoom:MAP_MIN}).setView(MAP_HOME, 12);
+    activeMap = map;
+    mapTiles(map);
+    const pts = [];
+    const sb = pinFor('sb');
+    if(sb){
+      L.marker([sb.lat, sb.lng], {icon: mapPinIcon('navy', '<i class="ring"></i>', SB_NAME)}).addTo(map);
+      pts.push([sb.lat, sb.lng]);
+    }
+    if(sel && sel.pos && sb && sel.place.key !== 'sb'){
+      L.polyline([[sb.lat, sb.lng], [sel.pos.lat, sel.pos.lng]], {color:'#FFFFFF', weight:7, opacity:1, lineCap:'round', lineJoin:'round'}).addTo(map);
+    }
+    shown.forEach(x => {
+      if(!x.pos) return;
+      /* العربيات اللي واقفة في القاعدة بتظهر في الشريط والشيت، مش دبابيس فوق بعض */
+      if(x.place.key === 'sb' && !x.live) return;
+      const isSel = sel && x.c.id === sel.c.id;
+      const cls = x.live ? 'teal live' : (isSel ? 'teal' : 'navy');
+      const no = trackNo(x.c);
+      const g = '<b style="font-size:' + (no.length > 3 ? '9.5px' : '11px') + '">' + esc(no) + '</b>';
+      const cap = (x.live && x.live.speed != null) ? (Math.round(x.live.speed) + ' كم/س') : null;
+      L.marker([x.pos.lat, x.pos.lng], {icon: mapPinIcon(cls, g, cap), zIndexOffset: x.live ? 600 : (isSel ? 400 : 0)}).addTo(map);
+      pts.push([x.pos.lat, x.pos.lng]);
+    });
+    const settle = () => {
+      if(seq !== mapSeq || !activeMap) return;
+      map.invalidateSize({pan:false});
+      const sheetEl = document.querySelector('.mapscreen .map-sheet');
+      const padB = (sheetEl ? sheetEl.offsetHeight : 330) + 26;
+      const focus = V.trackFocus ? shown.find(x => x.c.id === V.trackFocus) : null;
+      if(focus && focus.pos){
+        /* مختارة: بنجيب القاعدة والعربية مع بعض، ولو هي في القاعدة بنزوّم عليها */
+        if(sb && focus.place.key !== 'sb') map.fitBounds([[sb.lat, sb.lng], [focus.pos.lat, focus.pos.lng]], {paddingTopLeft:[45,205], paddingBottomRight:[45,padB], maxZoom:15, animate:false});
+        else map.setView([focus.pos.lat, focus.pos.lng], 15, {animate:false});
+        return;
+      }
+      if(pts.length > 1) map.fitBounds(pts, {paddingTopLeft:[45,205], paddingBottomRight:[45,padB], maxZoom:15, animate:false});
+      else if(pts.length === 1) map.setView(pts[0], 13, {animate:false});
+      else map.setView(MAP_HOME, 12, {animate:false});
+    };
+    setTimeout(settle, 260);
+    setTimeout(settle, 760);
+  });
 }
 
 /* ================= overtime ================= */
@@ -955,6 +1133,15 @@ const A = {
   otFilter(f){ V.otFilter = f; render(); },
   carTab(t){ V.carTab = t; render(); },
   pickTrack(id){ V.track = id; render(); },
+  trackSel(id){ V.track = id; V.trackFocus = id; render(); },
+  trackFitAll(){ V.trackFocus = null; render(); },
+  trackFilter(k){ V.trackFilter = k; closeSheet(); render(); },
+  trackFilterSheet(){
+    const f = V.trackFilter || 'all';
+    sheet('<h3>فلتر العربيات</h3><div class="eq-chips">' + TRACK_FILTERS.map(x =>
+      '<span class="eq" style="' + (f === x.k ? 'background:var(--ink);color:#fff' : '') + '" onclick="A.trackFilter(\'' + x.k + '\')">' + esc(x.label) + '</span>'
+    ).join('') + '</div>');
+  },
   pinForm(key){ A.go('#/pin/' + encodeURIComponent(key)); },
   savePin(key){
     const m = activeMap;
@@ -1149,7 +1336,7 @@ const A = {
       if(!window.FleetCloud) return say('طبقة الاتصال مش محمّلة — اعمل تحديث للصفحة');
       const r = await FleetCloud.signIn(email, pass);
       if(!r || !r.ok) return say((r && r.msg) || 'مش قادر أدخل');
-      CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = email; CLOUD_MSG = 'متصل بالسيرفر';
+      CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = email; CLOUD_MSG = 'متصل بالسيرفر'; CLOUD.role = r.role || 'manager';
       applyRemote(FleetCloud.mapAll(r.data));
       if(!S.settings) S.settings = load().settings;
       closeSheet(); render(); toast('متصل — البيانات بقت من السيرفر');
@@ -1186,7 +1373,7 @@ const A = {
         : ((r && r.msg) || 'مش قادر أدخل');
       render(); return;
     }
-    CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = LG.email; CLOUD_MSG = 'متصل بالسيرفر';
+    CLOUD.mode = 'cloud'; CLOUD.reason = ''; CLOUD.email = LG.email; CLOUD_MSG = 'متصل بالسيرفر'; CLOUD.role = r.role || 'manager';
     applyRemote(FleetCloud.mapAll(r.data));
     if(!S.settings) S.settings = load().settings;
     try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){}
@@ -1196,7 +1383,7 @@ const A = {
   },
   async cloudOut(){
     await FleetCloud.signOut();
-    CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD.email = ''; CLOUD_MSG = cloudMsg('no-session');
+    CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD.email = ''; CLOUD_MSG = cloudMsg('no-session'); CLOUD.role = 'manager';
     try{ localStorage.setItem(LOGOUT_KEY, '1'); }catch(e){}
     LG.email = ''; LG.pass = ''; LG.err = ''; LG.kind = '';
     closeSheet(); location.hash = '#/login'; render();
@@ -1204,7 +1391,7 @@ const A = {
   logout(){
     confirmSheet('تسجيل خروج', 'هتخرج من حساب الشركة على الجهاز ده. بيانات الموبايل مش هتتمسح، وتقدر تدخل تاني بنفس الحساب في أي وقت.', async () => {
       try{ if(window.FleetCloud) await FleetCloud.signOut(); }catch(e){}
-      CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD.email = ''; CLOUD_MSG = cloudMsg('no-session');
+      CLOUD.mode = 'local'; CLOUD.reason = 'no-session'; CLOUD.email = ''; CLOUD_MSG = cloudMsg('no-session'); CLOUD.role = 'manager';
       try{ localStorage.setItem(LOGOUT_KEY, '1'); }catch(e){}
       LG.email = ''; LG.pass = ''; LG.err = ''; LG.kind = '';
       location.hash = '#/login'; render();
@@ -1409,10 +1596,12 @@ Object.assign(A, {
     save(); BK = null; V.bookFilter = 'مستنية'; toast('الطلب اتبعت للمدير'); location.hash = '#/book'; render();
   },
   bookApprove(id){
+    if(!isMgr()) return toast('الموافقة على الحجز من المدير بس');
     const b = (S.book||[]).find(x => x.id === id); if(!b) return;
     b.status = 'مقبولة'; b.by = 'المدير'; save(); toast('الطلب اتقبل'); render();
   },
   bookReject(id){
+    if(!isMgr()) return toast('رفض الحجز من المدير بس');
     const b = (S.book||[]).find(x => x.id === id); if(!b) return;
     confirmSheet('رفض الطلب', `هيترفض طلب ${drv(b.driverId).name} لـ«${b.reason}».`, () => {
       b.status = 'مرفوضة'; b.by = 'المدير'; save(); toast('الطلب اترفض'); render();
@@ -1531,6 +1720,7 @@ Object.assign(A, {
     save(); VI = null; toast('اتسجلت المخالفة'); location.hash = '#/viol'; render();
   },
   violPay(id){
+    if(!isMgr()) return toast('تعليم المخالفة مسددة من المدير بس');
     const v = (S.viol||[]).find(x => x.id === id); if(!v) return;
     confirmSheet('تأكيد السداد', `هنعلّم مخالفة «${v.type}» بمبلغ ${fmt(v.amount)} ج إنها اتسددت النهاردة.`, () => {
       v.paid = true; v.paidOn = dkey(); save(); toast('اتعلمت مسددة'); render();
@@ -2082,8 +2272,11 @@ function selfTest(){
 if(location.search.indexOf('selftest') >= 0){ setTimeout(selfTest, 60); }
 
 /* ================= cloud state ================= */
-const CLOUD = {mode:'local', reason:'not-started', email:''};
-let CLOUD_MSG = 'البيانات على الموبايل';
+const CLOUD = {mode:'connecting', reason:'starting', email:'', role:'manager'};
+/* الصلاحيات: المدير بس يوافق على حجز، ويعلّم مخالفة مدفوعة، ويغيّر مبلغ أو تكلفة أو سعر.
+   لو الدور مش معروف (عمود role لسه ما اتعملش، أو الحساب مالوش صف) بنعتبره مدير، فمفيش شغل بيقف. */
+function isMgr(){ return !(CLOUD.role === 'member' || CLOUD.role === 'driver'); }
+let CLOUD_MSG = 'بنتصل بالسيرفر…';
 function cloudMsg(reason){
   return ({'no-config':'مفيش إعدادات سيرفر', 'no-lib':'مكتبة الاتصال مش محمّلة', 'no-session':'مش مسجّل دخول',
     'no-tables':'الجداول لسه مش متعملة', 'not-member':'الحساب مش مضاف كعضو', 'denied':'الصلاحيات مش مظبوطة',
@@ -2119,6 +2312,8 @@ function pendingOnPhone(){ try{ return FleetCloud.pendingRows(S) || 0; }catch(e)
 function statusStrip(){
   try{
     if(parseHash().name === 'login') return '';
+    /* لسه بنتصل أول مرة؟ مفيش حكم لسه — الشريط بيظهر بس بعد ما المحاولة تخلص وتفشل */
+    if(CLOUD.mode === 'connecting') return '';
     const p = pendingOnPhone();
     /* المؤشر معناه حاجة واحدة بس: فيه سيرفر متصل وعنصر لسه ما وصلوش. من غير اتصال مفيش «مستني» */
     if(p && CLOUD.mode === 'cloud') return `<div class="note" style="margin:10px 0 0;cursor:pointer" onclick="A.retryPush()">${I.cloud}`
@@ -2131,10 +2326,25 @@ function statusStrip(){
   return '';
 }
 async function bootCloud(){
-  if(!window.FleetCloud) return;
+  /* الحالة «بنتصل» بتفضل لحد ما init يخلص. أي فشل حقيقي بعد كده بيحوّلها local،
+     وساعتها بس الشريط بيقول «مش متصل». مؤقت أمان ٣٠ ثانية عشان ما نعلقش في «بنتصل» للأبد. */
+  CLOUD.mode = 'connecting'; CLOUD.reason = 'starting'; CLOUD_MSG = 'بنتصل بالسيرفر…';
+  const guard = setTimeout(() => {
+    if(CLOUD.mode === 'connecting'){
+      CLOUD.mode = 'local'; CLOUD.reason = 'connect-failed'; CLOUD_MSG = cloudMsg('connect-failed');
+      try{ render(); }catch(e){}
+    }
+  }, 30000);
+  if(!window.FleetCloud){
+    clearTimeout(guard);
+    CLOUD.mode = 'local'; CLOUD.reason = 'no-lib'; CLOUD_MSG = cloudMsg('no-lib');
+    try{ render(); }catch(e){}
+    return;
+  }
   let r = null;
   try { r = await FleetCloud.init(); } catch(e){ r = {mode:'local', reason:'connect-failed'}; }
-  CLOUD.mode = r.mode || 'local'; CLOUD.reason = r.reason || ''; CLOUD.email = (r.user && r.user.email) || '';
+  clearTimeout(guard);
+  CLOUD.mode = r.mode || 'local'; CLOUD.reason = r.reason || ''; CLOUD.email = (r.user && r.user.email) || ''; CLOUD.role = r.role || 'manager';
   CLOUD_MSG = CLOUD.mode === 'cloud' ? 'متصل بالسيرفر' : cloudMsg(CLOUD.reason);
   if(CLOUD.mode === 'cloud'){
     try{ localStorage.removeItem(LOGOUT_KEY); localStorage.setItem('fleet.wasCloud','1'); }catch(e){}
@@ -2263,7 +2473,7 @@ function scrMaintForm(carId){
       <div class="field"><label>قراءة العداد</label><input type="number" inputmode="numeric" value="${M.odo}" placeholder="كم" onchange="A.maintSet('odo',this.value)"></div>
     </div>
     <div class="two">
-      <div class="field"><label>التكلفة</label><input type="number" inputmode="decimal" value="${M.cost}" placeholder="ج" onchange="A.maintSet('cost',this.value)"></div>
+      <div class="field"><label>التكلفة</label><input type="number" inputmode="decimal" value="${M.cost}" placeholder="ج" ${isMgr()?'':'readonly'} onchange="A.maintSet('cost',this.value)">${isMgr()?'':'<div class="mini" style="color:var(--muted);font-size:11px;margin-top:4px">التكلفة بتتسجل من المدير</div>'}</div>
       <div class="field"><label>الورشة</label><input value="${esc(M.workshop)}" placeholder="ورشة النور" onchange="A.maintSet('workshop',this.value)"></div>
     </div>
     <div class="field" style="margin-bottom:0"><label>الملاحظات</label><textarea placeholder="الزيت والفلتر، وأي حاجة محتاجة متابعة" onchange="A.maintSet('notes',this.value)">${esc(M.notes)}</textarea></div>
@@ -2417,7 +2627,7 @@ function scrFuelForm(carId){
     </div>
     <div class="two">
       <div class="field"><label>اللترات</label><input type="number" inputmode="decimal" value="${FU.liters}" placeholder="45" oninput="A.fuelSet('liters',this.value)"></div>
-      <div class="field"><label>سعر اللتر</label><input type="number" inputmode="decimal" value="${FU.price}" placeholder="15.00" oninput="A.fuelSet('price',this.value)"></div>
+      <div class="field"><label>سعر اللتر</label><input type="number" inputmode="decimal" value="${FU.price}" placeholder="15.00" ${isMgr()?'':'readonly'} oninput="A.fuelSet('price',this.value)">${isMgr()?'':'<div class="mini" style="color:var(--muted);font-size:11px;margin-top:4px">سعر اللتر بيتسجل من المدير</div>'}</div>
     </div>
     <div class="field" style="margin-bottom:0"><label>المحطة</label><input value="${esc(FU.station)}" placeholder="محطة توتال — نسر 2" oninput="A.fuelSet('station',this.value)"></div>
   </div>
@@ -2675,10 +2885,10 @@ function handoverPdf(carId){
   const c = S.cars.find(x => x.id === carId); if(!c) return;
   const d = drv(c.driverId);
   const list = hoOf(c.id);
-  const rows = list.map(h => `<tr><td>${h.date} ${h.time || ''}</td><td>${h.kind}</td><td>${h.odo}</td><td>${h.fuel || ''}</td><td>${(h.cond||[]).join(' · ')}</td><td>${(h.note||'').replace(/</g,'')}</td></tr>`).join('');
-  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>سجل الاستلام والتسليم — ${c.plate}</title>
+  const rows = list.map(h => `<tr><td>${esc(h.date)} ${esc(h.time || '')}</td><td>${esc(h.kind)}</td><td>${esc(h.odo)}</td><td>${esc(h.fuel || '')}</td><td>${esc((h.cond||[]).join(' · '))}</td><td>${esc(h.note||'')}</td></tr>`).join('');
+  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>سجل الاستلام والتسليم — ${esc(c.plate)}</title>
   <style>body{font-family:Cairo,system-ui,sans-serif;padding:24px;color:#0E2237}h1{font-size:18px;margin:0 0 4px}p{color:#64758C;font-size:12px;margin:0 0 16px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #DCE4EE;padding:7px 8px;text-align:right}th{background:#F4F7FB}</style></head>
-  <body><h1>سجل الاستلام والتسليم — ${c.name} · ${c.plate}</h1><p>${d.name} · ${list.length} سجل · اتنزل ${dkey()}</p>
+  <body><h1>سجل الاستلام والتسليم — ${esc(c.name)} · ${esc(c.plate)}</h1><p>${esc(d.name)} · ${list.length} سجل · اتنزل ${dkey()}</p>
   <table><thead><tr><th>التاريخ</th><th>النوع</th><th>العداد</th><th>الوقود</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>${rows}</tbody></table>
   <script>window.onload=function(){window.print();}<\/script></body></html>`;
   if(share && shareOut('fleet-report-' + c.plate + '-' + monthKey() + '.html', html)) return;
@@ -2725,7 +2935,7 @@ function scrViol(){
       <div class="split" style="margin-top:9px">
         <span class="pill-soft">${v.no ? 'مخالفة ' + esc(v.no) : (v.note ? esc(v.note) : '')}</span>
         <span style="display:flex;gap:12px">
-          ${v.paid ? '' : `<button class="link" onclick="A.violPay('${v.id}')">علّمها مسددة</button>`}
+          ${(v.paid || !isMgr()) ? '' : `<button class="link" onclick="A.violPay('${v.id}')">علّمها مسددة</button>`}
           <button class="del-link" onclick="A.violDel('${v.id}')">حذف</button>
         </span>
       </div>
@@ -2749,7 +2959,7 @@ function scrViolForm(){
       <div class="eq-chips">${VIOL_TYPES.map(k => `<span class="eq" style="${VI.type === k ? 'background:var(--ink);color:#fff' : ''}" onclick="A.violSet('type','${esc(k)}')">${esc(k)}</span>`).join('')}</div>
     </div>
     <div class="two">
-      <div class="field"><label>المبلغ</label><input type="number" inputmode="decimal" value="${VI.amount}" placeholder="300" oninput="A.violSet('amount',this.value)"></div>
+      <div class="field"><label>المبلغ</label><input type="number" inputmode="decimal" value="${VI.amount}" placeholder="300" ${isMgr()?'':'readonly'} oninput="A.violSet('amount',this.value)">${isMgr()?'':'<div class="mini" style="color:var(--muted);font-size:11px;margin-top:4px">المبلغ بيتسجل من المدير</div>'}</div>
       <div class="field"><label>التاريخ</label><input type="date" value="${VI.date}" onchange="A.violSet('date',this.value)"></div>
     </div>
     <div class="two">
@@ -2852,13 +3062,13 @@ function monthReportPdf(carId, share){
   const c = S.cars.find(x => x.id === carId) || S.cars[0]; if(!c) return;
   const d = drv(c.driverId);
   const trips = monthTrips(c.id).slice().sort((a,b) => a.date < b.date ? -1 : 1);
-  const rows = trips.map(t => `<tr><td>${t.date}</td><td>${t.start || ''}${t.end ? ' - ' + t.end : ''}</td><td>${(S.sites.find(s => s.id === t.siteId) || {}).name || t.siteName || ''}</td><td>${t.km || 0}</td><td>${(t.equip||[]).map(e => e.n + '×' + e.q).join(' · ')}</td></tr>`).join('');
+  const rows = trips.map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.start || '')}${t.end ? ' - ' + esc(t.end) : ''}</td><td>${esc((S.sites.find(s => s.id === t.siteId) || {}).name || t.siteName || '')}</td><td>${esc(t.km || 0)}</td><td>${esc((t.equip||[]).map(e => e.n + '×' + e.q).join(' · '))}</td></tr>`).join('');
   const fuel = monthFuel(c.id), maint = monthMaint(c.id), ot = monthOt(c.id);
-  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير ${monthName()} — ${c.plate}</title>
+  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير ${monthName()} — ${esc(c.plate)}</title>
   <style>body{font-family:Cairo,system-ui,sans-serif;padding:24px;color:#0E2237}h1{font-size:18px;margin:0 0 4px}p.sub{color:#64758C;font-size:12px;margin:0 0 16px}
   .k{display:flex;gap:10px;margin:0 0 16px}.k div{flex:1;background:#F4F7FB;border-radius:10px;padding:9px 11px}.k b{display:block;font-size:15px}.k span{font-size:11px;color:#64758C}
   table{width:100%;border-collapse:collapse;font-size:11.5px}th,td{border:1px solid #DCE4EE;padding:6px 7px;text-align:right}th{background:#F4F7FB}</style></head>
-  <body><h1>تقرير ${monthName()} ${monthKey().slice(0,4)} — ${c.name} · ${c.plate}</h1><p class="sub">${d.name} · اتنزل ${dkey()}</p>
+  <body><h1>تقرير ${monthName()} ${monthKey().slice(0,4)} — ${esc(c.name)} · ${esc(c.plate)}</h1><p class="sub">${esc(d.name)} · اتنزل ${dkey()}</p>
   <div class="k"><div><b>${trips.length}</b><span>مشوار</span></div><div><b>${fmt(monthKm(c.id))}</b><span>كم</span></div><div><b>${ot.toFixed(1)}</b><span>ساعة إضافي</span></div><div><b>${fmt(Math.round(fuel.liters))}</b><span>لتر وقود</span></div><div><b>${fmt(maint)}</b><span>ج صيانة</span></div></div>
   <table><thead><tr><th>التاريخ</th><th>الوقت</th><th>الموقع</th><th>كم</th><th>معدات</th></tr></thead><tbody>${rows || '<tr><td colspan="5">مفيش مشاوير الشهر ده</td></tr>'}</tbody></table>
   <script>window.onload=function(){window.print();}<\/script></body></html>`;
@@ -2902,7 +3112,7 @@ function scrBooks(){
       <div class="split"><div style="display:flex;align-items:center;gap:7px"><span class="st ${b.status === 'مستنية' ? 'maint' : b.status === 'مقبولة' ? 'go' : 'warn'}">${esc(b.status)}</span><b style="font-size:14.5px">${esc(b.siteName || 'من غير موقع')}</b></div><span class="mini">${esc(bookCarLabel(b))}</span></div>
       <div class="s" style="font-size:11.5px;color:var(--muted);font-weight:600;margin-top:6px">${esc(drv(b.driverId).name)} · ${shortD(b.date)} · ${t12(b.from)} → ${t12(b.to)}</div>
       <div class="s" style="font-size:11.5px;color:var(--muted);font-weight:600;margin-top:3px">${esc(b.reason)}${b.pax ? ' · ' + esc(b.pax) : ''}${(b.equip||[]).length ? ' · ' + b.equip.map(e => esc(e)).join(' · ') : ''}</div>
-      ${b.status === 'مستنية' ? `<div class="two-btn"><button class="btn danger sm" onclick="A.bookReject('${b.id}')">${I.x} رفض</button><button class="btn teal sm" onclick="A.bookApprove('${b.id}')">${I.check} قبول</button></div>` : `<div class="split" style="margin-top:9px"><span class="mini">${b.by ? 'بواسطة ' + esc(b.by) : ''}</span><button class="del-link" onclick="A.bookDel('${b.id}')">حذف</button></div>`}
+      ${(b.status === 'مستنية' && isMgr()) ? `<div class="two-btn"><button class="btn danger sm" onclick="A.bookReject('${b.id}')">${I.x} رفض</button><button class="btn teal sm" onclick="A.bookApprove('${b.id}')">${I.check} قبول</button></div>` : `<div class="split" style="margin-top:9px"><span class="mini">${b.by ? 'بواسطة ' + esc(b.by) : ''}</span><button class="del-link" onclick="A.bookDel('${b.id}')">حذف</button></div>`}
     </div>`).join('') : `<div class="card"><div class="empty">مفيش طلبات في القسم ده</div></div>`}
   <button class="btn primary" style="margin-bottom:14px" onclick="A.go('#/book/new')">${I.plus} اطلب عربية</button>`;
 }
