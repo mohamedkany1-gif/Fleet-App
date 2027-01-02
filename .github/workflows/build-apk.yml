@@ -1,6 +1,6 @@
 # ============================================================
 #  Fleet — بناء APK من GitHub
-#  النسخة: 1.0.10      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
+#  النسخة: 1.0.11      ← غيّر الرقم ده (لازم يكبر) قبل كل build جديد
 # ============================================================
 name: Build APK
 
@@ -283,6 +283,11 @@ jobs:
           import android.webkit.GeolocationPermissions;
           import android.Manifest;
           import android.content.pm.PackageManager;
+          import android.app.AlertDialog;
+          import android.content.Context;
+          import android.content.DialogInterface;
+          import android.location.LocationManager;
+          import android.provider.Settings;
           import android.webkit.JavascriptInterface;
           import android.webkit.PermissionRequest;
           import android.webkit.ValueCallback;
@@ -301,6 +306,8 @@ jobs:
               private WebView web;
               private static final int REQ_LOC = 4711;
               private GeolocationPermissions.Callback geoCallback;
+              private boolean geoWaitLocation = false;
+              private boolean geoDialogOpen = false;
               private String geoOrigin;
               private boolean offline = false;
               private static final int REQ_CAM = 4712;
@@ -480,6 +487,70 @@ jobs:
                   web.loadUrl(START_URL);
               }
 
+              /* ===== الموقع: لو الـlocation نفسه مقفول من التليفون، نطلب من المستخدم يفتحه ===== */
+              private boolean locationServicesOn() {
+                  try {
+                      LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                      if (lm == null) return false;
+                      if (Build.VERSION.SDK_INT >= 28) return lm.isLocationEnabled();
+                      return lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                              || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+                  } catch (Throwable t) {
+                      return true;
+                  }
+              }
+
+              private void denyGeo() {
+                  if (geoCallback != null) {
+                      try { geoCallback.invoke(geoOrigin, false, false); } catch (Throwable t) { }
+                      geoCallback = null;
+                      geoOrigin = null;
+                  }
+              }
+
+              /* بعد ما إذن التطبيق يتوافق: نتأكد إن الموقع مفتوح، ولو مقفول نطلّع رسالة ونوديه إعدادات الموقع */
+              private void continueGeo() {
+                  if (locationServicesOn()) { grantGeo(); return; }
+                  geoWaitLocation = true;
+                  if (geoDialogOpen) return;
+                  geoDialogOpen = true;
+                  try {
+                      new AlertDialog.Builder(this)
+                          .setTitle("الموقع مقفول")
+                          .setMessage("عشان نحدد مكانك، لازم يكون الموقع مفتوح في التليفون. تحب تفتحه دلوقتي؟")
+                          .setPositiveButton("افتح الموقع", new DialogInterface.OnClickListener() {
+                              @Override public void onClick(DialogInterface d, int w) {
+                                  geoDialogOpen = false;
+                                  try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); }
+                                  catch (Throwable t) { geoWaitLocation = false; denyGeo(); }
+                              }
+                          })
+                          .setNegativeButton("إلغاء", new DialogInterface.OnClickListener() {
+                              @Override public void onClick(DialogInterface d, int w) {
+                                  geoDialogOpen = false;
+                                  geoWaitLocation = false;
+                                  denyGeo();
+                              }
+                          })
+                          .setCancelable(false)
+                          .show();
+                  } catch (Throwable t) {
+                      geoDialogOpen = false;
+                      geoWaitLocation = false;
+                      denyGeo();
+                  }
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (geoWaitLocation) {
+                      geoWaitLocation = false;
+                      if (locationServicesOn()) grantGeo();
+                      else denyGeo();
+                  }
+              }
+
               private void grantGeo() {
                   if (geoCallback != null) {
                       geoCallback.invoke(geoOrigin, true, false);
@@ -491,12 +562,12 @@ jobs:
               private void requestLocation(GeolocationPermissions.Callback cb, String origin) {
                   geoCallback = cb;
                   geoOrigin = origin;
-                  if (Build.VERSION.SDK_INT < 23) { grantGeo(); return; }
+                  if (Build.VERSION.SDK_INT < 23) { continueGeo(); return; }
                   // دقة عالية أو تقريبية — أي واحدة منهم كفاية. أندرويد ١٢+ بيدي
                   // «تقريبي» كاختيار افتراضي، وكان الكود القديم بيرفض ويقفل اللوكيشن.
                   boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
                   boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-                  if (fine || coarse) { grantGeo(); return; }
+                  if (fine || coarse) { continueGeo(); return; }
                   requestPermissions(new String[]{
                           Manifest.permission.ACCESS_FINE_LOCATION,
                           Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
@@ -647,7 +718,7 @@ jobs:
                           }
                       }
                       if (ok) {
-                          grantGeo();
+                          continueGeo();
                       } else if (geoCallback != null) {
                           geoCallback.invoke(geoOrigin, false, false);
                           geoCallback = null;
@@ -683,7 +754,12 @@ jobs:
               @Override
               protected void onRestoreInstanceState(Bundle in) {
                   super.onRestoreInstanceState(in);
-                  if (web != null) web.restoreState(in);
+                  if (web != null) {
+                      web.restoreState(in);
+                      /* إعادة تحميل من النت بعد أي استرجاع — عشان ما تظهرش نسخة قديمة محفوظة */
+                      String u = web.getUrl();
+                      web.loadUrl(u == null || u.length() == 0 ? START_URL : u);
+                  }
               }
           }
           F12
